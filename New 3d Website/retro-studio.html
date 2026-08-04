@@ -1,0 +1,1053 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SmartAss AI Solutions — Retro Studio v8</title>
+  <style>
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+    body { background: #000; overflow: hidden; }
+    canvas { display: block; }
+
+    #ctrlPanel {
+      position: fixed; bottom: 18px; right: 18px; z-index: 200;
+      background: rgba(3,2,1,0.94); border: 1px solid #443311;
+      padding: 10px 14px 13px; color: #cc9955; width: 170px;
+      font: 10px/1.75 'Courier New', monospace; letter-spacing: .06em;
+    }
+    .pt { font-size:11px; font-weight:bold; letter-spacing:.12em; margin-bottom:7px; color:#ffaa55; border-bottom:1px solid #332200; padding-bottom:4px; }
+    .cg { margin-bottom:7px; }
+    .cg span { display:block; margin-bottom:1px; }
+    .cg input[type=range] { display:block; width:100%; cursor:pointer; accent-color:#ff8833; margin-top:1px; }
+    .br { display:flex; gap:3px; margin-top:3px; }
+    .br button {
+      flex:1; padding:3px 0; cursor:pointer;
+      font:8px 'Courier New',monospace; letter-spacing:.04em;
+      background:#110a04; border:1px solid #332200; color:#aa7733;
+    }
+    .br button:hover { background:#1e1208; color:#ffaa55; }
+    .br button.on { border-color:#ff8833; color:#ffcc66; background:#1a1008; }
+    #hint {
+      position: fixed; bottom: 18px; left: 18px; z-index: 200;
+      color: rgba(140,110,70,0.38); font: 10px 'Courier New', monospace;
+      letter-spacing:.06em; line-height:1.9;
+    }
+    #title {
+      position: fixed; top: 18px; left: 22px; z-index: 200;
+      color: rgba(180,140,80,0.22); font: bold 11px 'Courier New', monospace;
+      letter-spacing:.15em; text-transform:uppercase;
+    }
+  </style>
+</head>
+<body>
+<div id="title">SmartAss AI Solutions &mdash; Studio Monitor</div>
+<div id="ctrlPanel">
+  <div class="pt">&#9679; CONTROLS</div>
+  <div class="cg"><span>&#9728; OVERHEAD</span><input type="range" id="overheadSl" min="0" max="100" value="40"></div>
+  <div class="cg"><span>&#9737; BULB DIMMER</span><input type="range" id="dimmerSlider" min="0" max="100" value="30"></div>
+  <div class="cg"><span>&#9889; TUBE GLOW</span><input type="range" id="tubeSl" min="0" max="100" value="75"></div>
+  <div class="cg"><span>&#128253; PROJECTOR</span><input type="range" id="projSl" min="0" max="100" value="65"></div>
+  <div class="cg"><span>&#10022; NEON SIGN</span><input type="range" id="neonSl" min="0" max="100" value="85"></div>
+  <div class="cg"><span>&#9728; PLASMA ORB</span><input type="range" id="plasmaSl" min="0" max="100" value="80"></div>
+  <div class="cg">
+    <span>&#9641; TV CHANNEL</span>
+    <div class="br">
+      <button id="btnAuto" class="on">AUTO</button>
+      <button id="btnBars">BARS</button>
+      <button id="btnAlien">ALIEN</button>
+    </div>
+  </div>
+</div>
+<div id="hint">DRAG &nbsp;orbit<br>SCROLL &nbsp;zoom<br>SHIFT+DRAG &nbsp;pan</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls }   from 'three/addons/controls/OrbitControls.js';
+import { EffectComposer }  from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass }      from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+
+// ── RENDERER ──────────────────────────────────────────────────────────────────
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.insertBefore(renderer.domElement, document.body.firstChild);
+
+// ── SCENE ─────────────────────────────────────────────────────────────────────
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x020305);
+scene.fog = new THREE.FogExp2(0x020305, 0.014); // much reduced — room walls need to be visible
+
+// ── CAMERA + CONTROLS ─────────────────────────────────────────────────────────
+const cam = new THREE.PerspectiveCamera(52, innerWidth / innerHeight, 0.1, 60);
+cam.position.set(4.6, 3.4, 5.6);
+cam.lookAt(-0.3, 1.3, -0.3);
+const controls = new OrbitControls(cam, renderer.domElement);
+controls.target.set(-0.3, 1.3, -0.3);
+controls.minDistance = 0.4; controls.maxDistance = 14;
+controls.enableDamping = true; controls.dampingFactor = 0.07;
+controls.update();
+
+// ── POST-PROCESSING ───────────────────────────────────────────────────────────
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, cam));
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 1.05, 0.55, 0.40);
+composer.addPass(bloom);
+
+// ── HELPERS ───────────────────────────────────────────────────────────────────
+function add(geo, mat, opts = {}) {
+  const m = new THREE.Mesh(geo, mat);
+  if (opts.p) m.position.set(...opts.p);
+  if (opts.r) m.rotation.set(...opts.r);
+  if (opts.s) m.scale.set(...opts.s);
+  m.castShadow   = opts.shadow !== false;
+  m.receiveShadow = opts.recv  !== false;
+  scene.add(m); return m;
+}
+function smat(o) { return new THREE.MeshStandardMaterial(o); }
+
+// ── PROCEDURAL TEXTURES ───────────────────────────────────────────────────────
+function mkWood(W=512,H=256) {
+  const cv=document.createElement('canvas'); cv.width=W; cv.height=H;
+  const ctx=cv.getContext('2d');
+  ctx.fillStyle='#2e1a0a'; ctx.fillRect(0,0,W,H);
+  for(let i=0;i<90;i++){
+    const x=Math.random()*W;
+    ctx.strokeStyle=`rgba(${8+Math.random()*18},${4+Math.random()*8},2,${0.04+Math.random()*0.09})`;
+    ctx.lineWidth=0.8+Math.random()*2.8;
+    ctx.beginPath(); ctx.moveTo(x,0);
+    for(let y=0;y<H;y+=3) ctx.lineTo(x+(Math.random()-.5)*6,y);
+    ctx.stroke();
+  }
+  return new THREE.CanvasTexture(cv);
+}
+function mkMetal(W=256,H=256) {
+  const cv=document.createElement('canvas'); cv.width=W; cv.height=H;
+  const ctx=cv.getContext('2d');
+  ctx.fillStyle='#222222'; ctx.fillRect(0,0,W,H);
+  for(let y=0;y<H;y++){const b=18+Math.random()*22; ctx.fillStyle=`rgba(${b},${b},${b},${0.025+Math.random()*0.04})`; ctx.fillRect(0,y,W,1);}
+  return new THREE.CanvasTexture(cv);
+}
+function mkWall(W=512,H=512) {
+  const cv=document.createElement('canvas'); cv.width=W; cv.height=H;
+  const ctx=cv.getContext('2d');
+  ctx.fillStyle='#1a1510'; ctx.fillRect(0,0,W,H);
+  for(let i=0;i<16000;i++){const x=Math.random()*W,y=Math.random()*H,s=1+Math.random()*2.5; ctx.fillStyle=`rgba(220,190,140,${0.008+Math.random()*0.04})`; ctx.fillRect(x,y,s,s);}
+  // subtle horizontal paint stroke lines
+  for(let i=0;i<40;i++){ctx.strokeStyle=`rgba(210,180,120,${0.012+Math.random()*0.018})`; ctx.lineWidth=H/60; ctx.beginPath(); ctx.moveTo(0,Math.random()*H); ctx.lineTo(W,Math.random()*H); ctx.stroke();}
+  return new THREE.CanvasTexture(cv);
+}
+function mkFloor(W=512,H=512) {
+  const cv=document.createElement('canvas'); cv.width=W; cv.height=H;
+  const ctx=cv.getContext('2d');
+  const ts=64;
+  for(let ty=0;ty<H/ts;ty++) for(let tx=0;tx<W/ts;tx++){
+    ctx.fillStyle=(tx+ty)%2?'#161412':'#0f0e0d'; ctx.fillRect(tx*ts,ty*ts,ts,ts);
+    ctx.fillStyle='rgba(0,0,0,0.6)'; ctx.fillRect(tx*ts,ty*ts,ts,1); ctx.fillRect(tx*ts,ty*ts,1,ts);
+    // slight polish highlight
+    ctx.fillStyle='rgba(255,230,180,0.025)'; ctx.fillRect(tx*ts+2,ty*ts+2,ts-4,ts-4);
+  }
+  return new THREE.CanvasTexture(cv);
+}
+function mkWainscot(W=512,H=128) {
+  const cv=document.createElement('canvas'); cv.width=W; cv.height=H;
+  const ctx=cv.getContext('2d');
+  ctx.fillStyle='#160c05'; ctx.fillRect(0,0,W,H);
+  const pCount=3, pH=H/pCount;
+  for(let p=0;p<pCount;p++){
+    ctx.fillStyle=`rgba(${22+p*3},${11+p*2},${4+p},1)`; ctx.fillRect(0,p*pH,W,pH-1.5);
+    ctx.fillStyle='rgba(0,0,0,0.55)'; ctx.fillRect(0,p*pH,W,1.5);
+    for(let g=0;g<22;g++){const gx=Math.random()*W; ctx.strokeStyle=`rgba(${38+Math.random()*20},${15+Math.random()*8},3,${0.04+Math.random()*0.09})`; ctx.lineWidth=0.5+Math.random()*1.5; ctx.beginPath(); ctx.moveTo(gx,p*pH); ctx.lineTo(gx+(Math.random()-.5)*6,p*pH+pH); ctx.stroke();}
+    ctx.strokeStyle='rgba(0,0,0,0.4)'; ctx.lineWidth=0.5; ctx.strokeRect(14,p*pH+5,W-28,pH-12);
+  }
+  return new THREE.CanvasTexture(cv);
+}
+function mkCircuit(W=256,H=256) {
+  const cv=document.createElement('canvas'); cv.width=W; cv.height=H;
+  const ctx=cv.getContext('2d');
+  ctx.fillStyle='#020805'; ctx.fillRect(0,0,W,H);
+  ctx.strokeStyle='rgba(0,80,30,0.55)'; ctx.lineWidth=1;
+  for(let i=0;i<18;i++){
+    const y=Math.random()*H; ctx.beginPath(); ctx.moveTo(0,y);
+    let x=0; while(x<W){const step=10+Math.random()*30; if(Math.random()<0.3){const ny=y+(Math.random()-.5)*H*0.4; ctx.lineTo(x,ny); x+=step; ctx.lineTo(x,ny);}else{x+=step; ctx.lineTo(x,y);}}
+    ctx.stroke();
+  }
+  for(let i=0;i<25;i++){const x=Math.random()*W,y=Math.random()*H,r=2+Math.random()*4; ctx.strokeStyle='rgba(0,160,60,0.8)'; ctx.lineWidth=0.7; ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.stroke(); ctx.fillStyle='rgba(0,100,40,0.6)'; ctx.fill();}
+  return new THREE.CanvasTexture(cv);
+}
+
+const woodTex=mkWood(), metalTex=mkMetal(), wallTex=mkWall(), floorTex=mkFloor();
+const wainscotTex=mkWainscot(), circuitTex=mkCircuit();
+for(const t of [woodTex,metalTex,wallTex,floorTex,wainscotTex,circuitTex]) t.wrapS=t.wrapT=THREE.RepeatWrapping;
+woodTex.repeat.set(4,2); metalTex.repeat.set(3,3); wallTex.repeat.set(5,4);
+floorTex.repeat.set(12,12); wainscotTex.repeat.set(6,1); circuitTex.repeat.set(2,2);
+
+// ── MATERIALS ────────────────────────────────────────────────────────────────
+const deskM      = smat({map:woodTex,   color:0x7a4822, roughness:0.72, metalness:0.0});
+const metalM     = smat({map:metalTex,  color:0x1c1c1c, roughness:0.38, metalness:0.82});
+const darkMetalM = smat({color:0x0e0e0e, roughness:0.55, metalness:0.75});
+const equipM     = smat({map:metalTex,  color:0x141210, roughness:0.62, metalness:0.55});
+const rackM      = smat({color:0x0c0c0c, roughness:0.7,  metalness:0.65});
+const tvCabM     = smat({color:0x1c1208, roughness:0.88, metalness:0.02});
+const wallM      = smat({map:wallTex,   color:0x201a12, roughness:0.94, metalness:0.0});
+const wainscotM  = smat({map:wainscotTex, color:0x1a0e06, roughness:0.85, metalness:0.05});
+const floorM     = smat({map:floorTex,  color:0x111111, roughness:0.22, metalness:0.28}); // polished
+const ceilingM   = smat({color:0x0c0b0a, roughness:1.0,  metalness:0.0});
+const chromeM    = smat({color:0x909090, roughness:0.12, metalness:1.0});
+const brassM     = smat({color:0x7a5920, roughness:0.35, metalness:0.92});
+const knobM      = smat({color:0x2a2a2a, roughness:0.5,  metalness:0.4});
+const plasticM   = smat({color:0x080808, roughness:0.85, metalness:0.0});
+const cableM     = smat({color:0x090909, roughness:0.98, metalness:0.0});
+const moldingM   = smat({color:0x1a1812, roughness:0.9,  metalness:0.0});
+const circuitM   = smat({map:circuitTex, color:0x040a05, roughness:0.9,  metalness:0.0});
+
+const tubeGlassM = new THREE.MeshPhysicalMaterial({
+  color:0xff8833, emissive:new THREE.Color(0xff5500), emissiveIntensity:0.35,
+  transparent:true, opacity:0.30, roughness:0.02, metalness:0.0,
+  transmission:0.55, thickness:0.06, ior:1.52, side:THREE.DoubleSide
+});
+const tubeHotM = smat({color:0xffcc44, emissive:new THREE.Color(0xff8800), emissiveIntensity:4.5, roughness:0.0});
+const tubePinM = smat({color:0xbbaa88, roughness:0.28, metalness:0.85});
+
+const tvScreenM  = smat({roughness:0.08, metalness:0.0, color:0xffffff});
+const oscScreenM = smat({roughness:0.05, metalness:0.0, color:0xffffff});
+const bareBulbM  = smat({color:0xffe8bb, emissive:new THREE.Color(0xffcc88), emissiveIntensity:6.0, roughness:0.0, transparent:true, opacity:0.80});
+function ledM(hex){return smat({color:hex, emissive:new THREE.Color(hex), emissiveIntensity:0, roughness:0.3});}
+
+// ── CANVAS TEXTURES ───────────────────────────────────────────────────────────
+// TV
+const tvW=320, tvH=248;
+const tvCv=document.createElement('canvas'); tvCv.width=tvW; tvCv.height=tvH;
+const tvCtx=tvCv.getContext('2d');
+const tvTex=new THREE.CanvasTexture(tvCv);
+tvScreenM.map=tvTex; tvScreenM.emissiveMap=tvTex; tvScreenM.emissiveIntensity=1.9;
+
+// Oscilloscope
+const oscW=200, oscH=120;
+const oscCv=document.createElement('canvas'); oscCv.width=oscW; oscCv.height=oscH;
+const oscCtx=oscCv.getContext('2d');
+const oscTex=new THREE.CanvasTexture(oscCv);
+oscScreenM.map=oscTex; oscScreenM.emissiveMap=oscTex; oscScreenM.emissiveIntensity=2.4;
+
+// Plasma / science dome
+const plasmaW=128, plasmaH=128;
+const plasmaCv=document.createElement('canvas'); plasmaCv.width=plasmaW; plasmaCv.height=plasmaH;
+const plasmaCtx=plasmaCv.getContext('2d');
+const plasmaTex=new THREE.CanvasTexture(plasmaCv);
+const domeContentM = smat({emissiveMap:plasmaTex, emissiveIntensity:4.0, roughness:0.0, metalness:0.0, color:0x000000});
+
+// Projector screen
+const projW=512, projH=384;
+const projCv=document.createElement('canvas'); projCv.width=projW; projCv.height=projH;
+const projCtx=projCv.getContext('2d');
+const projTex=new THREE.CanvasTexture(projCv);
+const projScreenM = smat({map:projTex, emissiveMap:projTex, emissiveIntensity:0.65, roughness:0.95, metalness:0.0});
+
+// Neon sign — FIXED: solid black base, emissive text
+const neonW=512, neonH=80;
+const neonCv=document.createElement('canvas'); neonCv.width=neonW; neonCv.height=neonH;
+const neonCtx=neonCv.getContext('2d');
+const neonTex=new THREE.CanvasTexture(neonCv);
+// NO opacity:0 — solid plane, black base, glowing emissive text on top
+const neonSignM = smat({color:0x000000, emissiveMap:neonTex, emissiveIntensity:5.0, roughness:1.0});
+
+// Lava lamp canvas
+const lavaW=64, lavaH=128;
+const lavaCv=document.createElement('canvas'); lavaCv.width=lavaW; lavaCv.height=lavaH;
+const lavaCtx=lavaCv.getContext('2d');
+const lavaTex=new THREE.CanvasTexture(lavaCv);
+const lavaMat = smat({emissiveMap:lavaTex, emissiveIntensity:3.5, roughness:0.0, color:0x000000});
+
+// ── ROOM ─────────────────────────────────────────────────────────────────────
+// Floor — polished
+{ const f=add(new THREE.PlaneGeometry(22,18),floorM,{p:[0,0,0],r:[-Math.PI/2,0,0],shadow:false}); f.receiveShadow=true; }
+
+// Walls
+add(new THREE.PlaneGeometry(22,9.5),wallM,{p:[0,4.75,-5.8],shadow:false});           // back
+add(new THREE.PlaneGeometry(14,9.5),wallM,{p:[-6.5,4.75,-0.5],r:[0,Math.PI/2,0],shadow:false});  // left
+add(new THREE.PlaneGeometry(14,9.5),wallM,{p:[6.5,4.75,-0.5],r:[0,-Math.PI/2,0],shadow:false});  // right
+add(new THREE.PlaneGeometry(22,14),ceilingM,{p:[0,5.5,0],r:[Math.PI/2,0,0],shadow:false});
+
+// Wainscoting
+add(new THREE.PlaneGeometry(22,1.15),wainscotM,{p:[0,0.575,-5.79],shadow:false});
+add(new THREE.PlaneGeometry(14,1.15),wainscotM,{p:[-6.49,0.575,-0.5],r:[0,Math.PI/2,0],shadow:false});
+add(new THREE.PlaneGeometry(14,1.15),wainscotM,{p:[6.49,0.575,-0.5],r:[0,-Math.PI/2,0],shadow:false});
+
+// Cap rail
+add(new THREE.BoxGeometry(22,0.06,0.065),moldingM,{p:[0,1.15,-5.76],shadow:false});
+add(new THREE.BoxGeometry(0.065,0.06,14),moldingM,{p:[-6.45,1.15,-0.5],shadow:false});
+add(new THREE.BoxGeometry(0.065,0.06,14),moldingM,{p:[6.45,1.15,-0.5],shadow:false});
+
+// Crown molding
+add(new THREE.BoxGeometry(22,0.10,0.10),moldingM,{p:[0,5.47,-5.76],shadow:false});
+add(new THREE.BoxGeometry(0.10,0.10,14),moldingM,{p:[-6.46,5.47,-0.5],shadow:false});
+add(new THREE.BoxGeometry(0.10,0.10,14),moldingM,{p:[6.46,5.47,-0.5],shadow:false});
+
+// Baseboard
+add(new THREE.BoxGeometry(22,0.08,0.04),darkMetalM,{p:[0,0.04,-5.78]});
+add(new THREE.BoxGeometry(0.04,0.08,14),darkMetalM,{p:[-6.48,0.04,-0.5]});
+add(new THREE.BoxGeometry(0.04,0.08,14),darkMetalM,{p:[6.48,0.04,-0.5]});
+
+// LED floor strip along base of back wall (emissive amber strip)
+add(new THREE.BoxGeometry(18,0.015,0.012),smat({color:0xff8820,emissive:new THREE.Color(0xff6600),emissiveIntensity:3.0}),{p:[0,0.08,-5.76],shadow:false});
+add(new THREE.BoxGeometry(0.012,0.015,10),smat({color:0xff8820,emissive:new THREE.Color(0xff6600),emissiveIntensity:3.0}),{p:[-6.47,0.08,-0.5],shadow:false});
+
+// LED strip under desk front edge
+add(new THREE.BoxGeometry(4.2,0.01,0.008),smat({color:0xff9933,emissive:new THREE.Color(0xff7700),emissiveIntensity:2.5}),{p:[0,0.975,DESK_Z_init()],shadow:false}); // deferred — defined after desk
+
+// Wall art / framed prints
+const frameMat=smat({color:0x1a1a16,roughness:0.7});
+add(new THREE.BoxGeometry(0.70,0.88,0.04),frameMat,{p:[-4.2,2.85,-5.77]});
+add(new THREE.PlaneGeometry(0.60,0.78),smat({color:0x060509,roughness:0.95}),{p:[-4.2,2.85,-5.755],shadow:false});
+add(new THREE.BoxGeometry(0.90,0.60,0.04),frameMat,{p:[3.8,2.7,-5.77]});
+add(new THREE.PlaneGeometry(0.80,0.50),smat({color:0x080608,roughness:0.95}),{p:[3.8,2.7,-5.755],shadow:false});
+// Circuit board panel on left wall
+add(new THREE.BoxGeometry(1.20,0.88,0.03),smat({color:0x030805,roughness:0.7}),{p:[-6.47,2.6,1.2],r:[0,-Math.PI/2,0]});
+add(new THREE.PlaneGeometry(1.10,0.78),circuitM,{p:[-6.455,2.6,1.2],r:[0,-Math.PI/2,0],shadow:false});
+
+function DESK_Z_init(){return -0.38;}
+const DESK_Y=1.03, DESK_Z=-0.38;
+
+// ── DESK ─────────────────────────────────────────────────────────────────────
+add(new THREE.BoxGeometry(4.2,0.07,1.2),deskM,{p:[0,DESK_Y,DESK_Z]});
+for(const [lx,lz] of [[-2.0,-0.9],[2.0,-0.9],[-2.0,0.2],[2.0,0.2]])
+  add(new THREE.BoxGeometry(0.06,DESK_Y-0.035,0.06),darkMetalM,{p:[lx,(DESK_Y-0.035)/2,DESK_Z+lz]});
+add(new THREE.BoxGeometry(4.0,0.05,0.05),darkMetalM,{p:[0,0.35,DESK_Z-0.88]});
+add(new THREE.BoxGeometry(0.05,0.05,1.0),darkMetalM,{p:[-2.0,0.35,DESK_Z-0.35]});
+add(new THREE.BoxGeometry(0.05,0.05,1.0),darkMetalM,{p:[2.0,0.35,DESK_Z-0.35]});
+add(new THREE.BoxGeometry(4.2,0.06,0.04),darkMetalM,{p:[0,DESK_Y+0.065,DESK_Z-0.58]});
+// LED strip under front edge of desk
+add(new THREE.BoxGeometry(4.1,0.012,0.012),smat({color:0xffaa33,emissive:new THREE.Color(0xff8800),emissiveIntensity:2.8}),{p:[0,DESK_Y-0.012,DESK_Z+0.58],shadow:false});
+
+// ── CRT TELEVISION ───────────────────────────────────────────────────────────
+const TVX=0.0,TVY=DESK_Y+0.035,TVZ=-0.65;
+const tvW3=1.12,tvH3=0.92,tvD=0.88;
+add(new THREE.BoxGeometry(tvW3,tvH3,tvD),tvCabM,{p:[TVX,TVY+tvH3/2,TVZ]});
+add(new THREE.BoxGeometry(tvW3-0.06,tvH3-0.08,0.018),smat({color:0x070504,roughness:0.9}),{p:[TVX,TVY+tvH3/2+0.02,TVZ+tvD/2+0.003]});
+add(new THREE.BoxGeometry(0.76,0.60,0.007),tvScreenM,{p:[TVX,TVY+tvH3/2+0.024,TVZ+tvD/2+0.012]});
+add(new THREE.BoxGeometry(0.76,0.60,0.003),new THREE.MeshPhysicalMaterial({color:0x112233,roughness:0,metalness:0,transparent:true,opacity:0.12}),{p:[TVX,TVY+tvH3/2+0.024,TVZ+tvD/2+0.017]});
+add(new THREE.BoxGeometry(0.18,tvH3-0.12,0.02),smat({color:0x0c0905,roughness:1.0}),{p:[TVX+0.41,TVY+tvH3/2,TVZ+tvD/2+0.003]});
+for(let r=0;r<5;r++) for(let c=0;c<3;c++) add(new THREE.SphereGeometry(0.007,4,4),smat({color:0x181410}),{p:[TVX+0.36+c*0.035,TVY+0.18+r*0.065,TVZ+tvD/2+0.012]});
+for(const [kx,ky] of [[TVX+0.36,TVY+0.12],[TVX+0.44,TVY+0.12]]){
+  add(new THREE.CylinderGeometry(0.025,0.03,0.022,14),knobM,{p:[kx,ky,TVZ+tvD/2+0.014],r:[Math.PI/2,0,0]});
+  add(new THREE.BoxGeometry(0.004,0.018,0.008),smat({color:0xffeecc}),{p:[kx,ky+0.013,TVZ+tvD/2+0.025]});
+}
+add(new THREE.CylinderGeometry(0.005,0.005,0.75,5),chromeM,{p:[TVX-0.14,TVY+tvH3+0.42,TVZ-0.12],r:[0,0,0.20]});
+add(new THREE.CylinderGeometry(0.005,0.005,0.75,5),chromeM,{p:[TVX+0.14,TVY+tvH3+0.42,TVZ-0.12],r:[0,0,-0.20]});
+for(const ox of [-0.32,0.32]) add(new THREE.CylinderGeometry(0.018,0.03,0.10,8),chromeM,{p:[TVX+ox,TVY+0.05,TVZ+0.06]});
+const tvLight=new THREE.PointLight(0x44aaee,2.8,3.8,2.0);
+tvLight.position.set(TVX,TVY+tvH3/2,TVZ+tvD/2+0.6); scene.add(tvLight);
+
+// ── OSCILLOSCOPE ─────────────────────────────────────────────────────────────
+const OX=-0.75,OY=DESK_Y+0.035,OZ=-0.52;
+const oW=0.52,oH=0.40,oD=0.36;
+add(new THREE.BoxGeometry(oW,oH,oD),equipM,{p:[OX,OY+oH/2,OZ]});
+add(new THREE.BoxGeometry(oW,oH,0.008),smat({color:0x0a0e09,roughness:0.7,metalness:0.3}),{p:[OX,OY+oH/2,OZ+oD/2+0.001]});
+add(new THREE.BoxGeometry(0.305,0.245,0.016),smat({color:0x050a04,roughness:0.5,metalness:0.2}),{p:[OX-0.04,OY+oH/2+0.02,OZ+oD/2+0.003]});
+add(new THREE.BoxGeometry(0.268,0.208,0.005),oscScreenM,{p:[OX-0.04,OY+oH/2+0.02,OZ+oD/2+0.012]});
+add(new THREE.BoxGeometry(0.268,0.208,0.002),new THREE.MeshPhysicalMaterial({color:0x001100,roughness:0,metalness:0,transparent:true,opacity:0.15}),{p:[OX-0.04,OY+oH/2+0.02,OZ+oD/2+0.016]});
+const oscKX=OX+oW/2-0.038;
+for(const ky of [0.32,0.24,0.16,0.08]) add(new THREE.CylinderGeometry(0.015,0.017,0.016,10),knobM,{p:[oscKX,OY+ky,OZ+oD/2+0.01],r:[Math.PI/2,0,0]});
+for(let k=0;k<3;k++) add(new THREE.CylinderGeometry(0.012,0.014,0.014,10),knobM,{p:[OX-0.12+k*0.08,OY+0.028,OZ+oD/2+0.01],r:[Math.PI/2,0,0]});
+add(new THREE.BoxGeometry(0.09,0.018,0.002),smat({color:0xaacc88,emissive:new THREE.Color(0x445522),emissiveIntensity:0.4}),{p:[OX+0.08,OY+0.032,OZ+oD/2+0.012]});
+const oscGlow=new THREE.PointLight(0x00ff44,1.2,1.6,2.5);
+oscGlow.position.set(OX-0.04,OY+oH/2+0.02,OZ+oD/2+0.5); scene.add(oscGlow);
+
+// ── VU METER ─────────────────────────────────────────────────────────────────
+const VX=1.05,VY=DESK_Y+0.035,VZ=-0.50;
+const vuW=0.72,vuH=0.20,vuD=0.28;
+add(new THREE.BoxGeometry(vuW,vuH,vuD),equipM,{p:[VX,VY+vuH/2,VZ]});
+add(new THREE.BoxGeometry(vuW,vuH,0.006),smat({color:0x0a0a08,roughness:0.6}),{p:[VX,VY+vuH/2,VZ+vuD/2+0.001]});
+const vuBars=[];
+const barColors=[0x00ff22,0x00ff22,0x00ff22,0x00ff22,0x00ff22,0x00ff22,0x00ff22,0x00ff22,0xffcc00,0xff8800,0xff2200,0xff0000];
+for(let i=0;i<12;i++){
+  const m=ledM(barColors[i]);
+  const bx=VX-vuW/2+0.04+i*0.054,by=VY+vuH/2+0.005,bz=VZ+vuD/2+0.006;
+  const b=add(new THREE.BoxGeometry(0.038,0.085,0.004),m,{p:[bx,by,bz]});
+  vuBars.push({mesh:b,mat:m,idx:i});
+}
+add(new THREE.CylinderGeometry(0.02,0.023,0.02,12),knobM,{p:[VX+0.3,VY+0.06,VZ+vuD/2+0.012],r:[Math.PI/2,0,0]});
+
+// ── BARE BULB LAMP ────────────────────────────────────────────────────────────
+const BX=1.85,BY=DESK_Y,BZ=0.02;
+const poleH=1.35;
+add(new THREE.CylinderGeometry(0.10,0.12,0.025,16),darkMetalM,{p:[BX,BY+0.012,BZ]});
+add(new THREE.CylinderGeometry(0.015,0.015,poleH,8),chromeM,{p:[BX,BY+0.012+poleH/2,BZ]});
+add(new THREE.CylinderGeometry(0.024,0.028,0.055,10),darkMetalM,{p:[BX,BY+poleH+0.12,BZ]});
+add(new THREE.TorusGeometry(0.024,0.004,6,16),brassM,{p:[BX,BY+poleH+0.10,BZ],r:[Math.PI/2,0,0]});
+const bulbMesh=add(new THREE.SphereGeometry(0.065,14,10),bareBulbM,{p:[BX,BY+poleH+0.20,BZ]});
+add(new THREE.SphereGeometry(0.008,6,6),smat({color:0xffffff,emissive:new THREE.Color(0xffffff),emissiveIntensity:8}),{p:[BX,BY+poleH+0.20,BZ]});
+const dimKnob=add(new THREE.CylinderGeometry(0.035,0.04,0.032,18),knobM,{p:[BX+0.08,BY+0.018,BZ]});
+const bareLight=new THREE.PointLight(0xffddaa,5.0,4.5,1.8);
+bareLight.position.set(BX,BY+poleH+0.22,BZ);
+bareLight.castShadow=true; bareLight.shadow.mapSize.set(512,512); bareLight.shadow.radius=4;
+scene.add(bareLight);
+
+// ── VACUUM TUBE SHELF ─────────────────────────────────────────────────────────
+const SX=-1.5,SY=2.55,SZ=-5.05,SW=2.9,SD=0.22;
+add(new THREE.BoxGeometry(SW,0.06,SD),smat({color:0x1a1208,roughness:0.8}),{p:[SX,SY,SZ+SD/2]});
+for(const bx of [SX-SW/2+0.18,SX+SW/2-0.18]){
+  add(new THREE.BoxGeometry(0.04,0.22,SD),smat({color:0x111111,roughness:0.6,metalness:0.7}),{p:[bx,SY-0.12,SZ+SD/2]});
+}
+const tubeXs=[-2.72,-2.28,-1.88,-1.48,-1.08,-0.68,-0.28];
+const tubeScales=[1.0,0.8,1.1,0.85,1.0,0.75,0.95];
+for(let i=0;i<7;i++){
+  const tx=tubeXs[i],ts=tubeScales[i],ty=SY+0.06;
+  add(new THREE.CylinderGeometry(0.038*ts,0.048*ts,0.24*ts,14),tubeGlassM,{p:[tx,ty+0.13*ts,SZ+0.07]});
+  add(new THREE.SphereGeometry(0.038*ts,10,8,0,Math.PI*2,0,Math.PI/2),tubeGlassM,{p:[tx,ty+0.25*ts,SZ+0.07]});
+  add(new THREE.CylinderGeometry(0.005,0.005,0.14*ts,6),tubeHotM,{p:[tx,ty+0.10*ts,SZ+0.07]});
+  add(new THREE.BoxGeometry(0.018*ts,0.10*ts,0.008),smat({color:0x333322,roughness:0.5,metalness:0.4}),{p:[tx,ty+0.08*ts,SZ+0.07]});
+  add(new THREE.CylinderGeometry(0.05*ts,0.055*ts,0.028,12),smat({color:0x111111,roughness:0.6}),{p:[tx,ty,SZ+0.07]});
+  for(let p=0;p<4;p++){const angle=(p/4)*Math.PI*2; add(new THREE.CylinderGeometry(0.003,0.003,0.04,4),tubePinM,{p:[tx+Math.cos(angle)*0.032*ts,ty-0.02,SZ+0.07+Math.sin(angle)*0.032*ts]});}
+}
+const tubeGlow1=new THREE.PointLight(0xff8833,1.8,2.8,2.0);
+tubeGlow1.position.set(-2.1,SY+0.55,-4.2); scene.add(tubeGlow1);
+const tubeGlow2=new THREE.PointLight(0xffaa44,1.2,2.2,2.0);
+tubeGlow2.position.set(-0.8,SY+0.55,-4.2); scene.add(tubeGlow2);
+// Arc flash light (occasional electrical spark near tubes)
+const arcLight=new THREE.PointLight(0xaaddff,0,1.2,3.0);
+arcLight.position.set(-1.5,SY+0.5,-4.4); scene.add(arcLight);
+
+// ── EQUIPMENT RACK ────────────────────────────────────────────────────────────
+const RX=-5.6,RZ=-4.62,rW=0.58,rH=2.3,rD=0.48;
+add(new THREE.BoxGeometry(rW,rH,rD),rackM,{p:[RX,rH/2,RZ]});
+for(const rx of [RX-rW/2+0.025,RX+rW/2-0.025]) add(new THREE.BoxGeometry(0.02,rH,0.02),metalM,{p:[rx,rH/2,RZ+rD/2-0.01]});
+const reel1=add(new THREE.TorusGeometry(0.18,0.032,8,32),smat({color:0x1a1a1a,roughness:0.4,metalness:0.8}),{p:[RX-0.11,rH-0.38,RZ+rD/2+0.02]});
+const reel2=add(new THREE.TorusGeometry(0.18,0.032,8,32),smat({color:0x181818,roughness:0.4,metalness:0.8}),{p:[RX+0.11,rH-0.38,RZ+rD/2+0.02]});
+for(let i=0;i<3;i++){
+  add(new THREE.BoxGeometry(0.006,0.24,0.012),smat({color:0x222222,roughness:0.5,metalness:0.7}),{p:[RX-0.11,rH-0.38,RZ+rD/2+0.02],r:[0,0,(i/3)*Math.PI*2]});
+  add(new THREE.BoxGeometry(0.006,0.24,0.012),smat({color:0x222222,roughness:0.5,metalness:0.7}),{p:[RX+0.11,rH-0.38,RZ+rD/2+0.02],r:[0,0,(i/3)*Math.PI*2+0.5]});
+}
+add(new THREE.CylinderGeometry(0.04,0.04,0.02,16),chromeM,{p:[RX-0.11,rH-0.38,RZ+rD/2+0.03],r:[Math.PI/2,0,0]});
+add(new THREE.CylinderGeometry(0.04,0.04,0.02,16),chromeM,{p:[RX+0.11,rH-0.38,RZ+rD/2+0.03],r:[Math.PI/2,0,0]});
+add(new THREE.BoxGeometry(rW-0.06,0.22,0.05),smat({color:0x0e0e0e,roughness:0.6}),{p:[RX,0.65,RZ+rD/2+0.02]});
+for(let am=0;am<3;am++){
+  add(new THREE.BoxGeometry(0.09,0.07,0.008),smat({color:0x001100,roughness:0.1}),{p:[RX-0.17+am*0.17,0.68,RZ+rD/2+0.048]});
+  add(new THREE.BoxGeometry(0.001,0.04,0.002),smat({color:0xff4400,emissive:new THREE.Color(0xff4400),emissiveIntensity:2}),{p:[RX-0.17+am*0.17-0.01,0.695,RZ+rD/2+0.052]});
+}
+// Rotating beacon on top of rack
+const beaconBase=add(new THREE.CylinderGeometry(0.05,0.06,0.06,16),darkMetalM,{p:[RX,rH+0.035,RZ+rD/2-0.06]});
+const beaconDome=add(new THREE.SphereGeometry(0.042,14,8,0,Math.PI*2,0,Math.PI/2),new THREE.MeshPhysicalMaterial({color:0xff4400,emissive:new THREE.Color(0xff4400),emissiveIntensity:2.5,roughness:0.05,transparent:true,opacity:0.75,transmission:0.4}),{p:[RX,rH+0.068,RZ+rD/2-0.06]});
+const beaconLight=new THREE.SpotLight(0xff4400,4.0,8,Math.PI/8,0.6,2.5);
+beaconLight.position.set(RX,rH+0.08,RZ+rD/2-0.06);
+scene.add(beaconLight); scene.add(beaconLight.target);
+
+// ── BIG SCIENCE DOME (centerpiece) ───────────────────────────────────────────
+const domeCabX=-2.85,domeCabZ=-2.1;
+// Large wooden cabinet
+add(new THREE.BoxGeometry(0.75,1.05,0.55),smat({color:0x1a1208,roughness:0.88}),{p:[domeCabX,0.525,domeCabZ]});
+for(const [lx,lz] of [[-0.32,-0.22],[0.32,-0.22],[-0.32,0.22],[0.32,0.22]]) add(new THREE.BoxGeometry(0.05,0.06,0.05),darkMetalM,{p:[domeCabX+lx,0.03,domeCabZ+lz]});
+// Cabinet face detail
+add(new THREE.BoxGeometry(0.55,0.72,0.02),smat({color:0x2a1a08,roughness:0.8}),{p:[domeCabX,0.52,domeCabZ+0.265]});
+// Top plate (heavy brass)
+add(new THREE.BoxGeometry(0.72,0.032,0.52),smat({color:0x7a6030,roughness:0.3,metalness:0.88}),{p:[domeCabX,1.067,domeCabZ]});
+// Dome base ring (large, ornate)
+add(new THREE.CylinderGeometry(0.31,0.31,0.028,32),smat({color:0x9a7840,roughness:0.28,metalness:0.9}),{p:[domeCabX,1.085,domeCabZ]});
+add(new THREE.TorusGeometry(0.31,0.008,8,32),smat({color:0xccaa55,roughness:0.2,metalness:0.95}),{p:[domeCabX,1.085,domeCabZ],r:[Math.PI/2,0,0]});
+add(new THREE.TorusGeometry(0.28,0.005,6,32),smat({color:0xaa8844,roughness:0.3,metalness:0.9}),{p:[domeCabX,1.095,domeCabZ],r:[Math.PI/2,0,0]});
+
+// Plasma content sphere — LARGE
+add(new THREE.SphereGeometry(0.22,28,20),domeContentM,{p:[domeCabX,1.56,domeCabZ]});
+// Inner wireframe sphere
+add(new THREE.SphereGeometry(0.21,8,6),smat({color:0x220033,emissive:new THREE.Color(0x440066),emissiveIntensity:0.5,roughness:0.0,wireframe:true}),{p:[domeCabX,1.56,domeCabZ]});
+
+// Gyroscope rings — will be animated
+const domeRing1=add(new THREE.TorusGeometry(0.27,0.009,8,48),smat({color:0xcc44ff,emissive:new THREE.Color(0xaa22ee),emissiveIntensity:2.2,roughness:0.0}),{p:[domeCabX,1.56,domeCabZ],r:[0.4,0,0.6]});
+const domeRing2=add(new THREE.TorusGeometry(0.29,0.007,6,48),smat({color:0x44ffcc,emissive:new THREE.Color(0x22eeaa),emissiveIntensity:1.8,roughness:0.0}),{p:[domeCabX,1.56,domeCabZ],r:[1.1,0.3,0]});
+const domeRing3=add(new THREE.TorusGeometry(0.26,0.006,6,48),smat({color:0xff44aa,emissive:new THREE.Color(0xee2288),emissiveIntensity:1.5,roughness:0.0}),{p:[domeCabX,1.56,domeCabZ],r:[0,1.5,0.8]});
+
+// Orbiting motes
+const domeOrbiters=[];
+for(let si=0;si<6;si++){
+  const sa=(si/6)*Math.PI*2;
+  const dm=add(new THREE.SphereGeometry(0.024,8,6),smat({color:0xff88cc,emissive:new THREE.Color(0xee4488),emissiveIntensity:3.0,roughness:0.0}),{p:[domeCabX+Math.cos(sa)*0.24,1.56+Math.sin(sa*1.3)*0.08,domeCabZ+Math.sin(sa)*0.24]});
+  domeOrbiters.push({mesh:dm,phase:sa});
+}
+
+// GLASS BELL JAR — large and beautiful
+const jarGlassMat=new THREE.MeshPhysicalMaterial({color:0xcceeff,roughness:0.0,metalness:0.0,transparent:true,opacity:0.08,transmission:0.92,thickness:0.18,ior:1.52,side:THREE.DoubleSide});
+// Jar body cylinder
+add(new THREE.CylinderGeometry(0.305,0.305,0.84,36,1,true),jarGlassMat,{p:[domeCabX,1.53,domeCabZ]});
+// Dome cap hemisphere
+add(new THREE.SphereGeometry(0.305,36,18,0,Math.PI*2,0,Math.PI/2),jarGlassMat,{p:[domeCabX,1.952,domeCabZ]});
+// Jar glass edge highlight ring
+add(new THREE.TorusGeometry(0.305,0.006,8,36),smat({color:0xaaccff,roughness:0.05,transparent:true,opacity:0.5}),{p:[domeCabX,1.115,domeCabZ],r:[Math.PI/2,0,0]});
+
+// Dome lights — multiple colors for drama
+const domeGlow1=new THREE.PointLight(0xff22cc,2.8,2.2,2.5);
+domeGlow1.position.set(domeCabX,1.55,domeCabZ); scene.add(domeGlow1);
+const domeGlow2=new THREE.PointLight(0x22ccff,1.5,1.8,2.5);
+domeGlow2.position.set(domeCabX+0.15,1.7,domeCabZ+0.15); scene.add(domeGlow2);
+const domeCast=new THREE.PointLight(0xaa00ff,0.8,4.5,2.0);
+domeCast.position.set(domeCabX,2.0,domeCabZ+0.6); scene.add(domeCast);
+
+// ── LAVA LAMP (new kinetic element) ──────────────────────────────────────────
+const lavaX=-4.8,lavaZ=-3.2,lavaY=DESK_Y+0.035;
+// Base
+add(new THREE.CylinderGeometry(0.065,0.085,0.08,16),smat({color:0x111111,roughness:0.5,metalness:0.7}),{p:[lavaX,lavaY+0.04,lavaZ]});
+// Glass body
+add(new THREE.CylinderGeometry(0.055,0.070,0.40,20,1,true),new THREE.MeshPhysicalMaterial({color:0xffddaa,roughness:0.0,transparent:true,opacity:0.12,transmission:0.90,thickness:0.08,ior:1.48,side:THREE.DoubleSide}),{p:[lavaX,lavaY+0.28,lavaZ]});
+// Lava content
+add(new THREE.CylinderGeometry(0.05,0.065,0.38,16),lavaMat,{p:[lavaX,lavaY+0.28,lavaZ]});
+// Cap
+add(new THREE.CylinderGeometry(0.065,0.055,0.06,16),smat({color:0x111111,roughness:0.5,metalness:0.7}),{p:[lavaX,lavaY+0.51,lavaZ]});
+const lavaGlow=new THREE.PointLight(0xff8820,1.4,1.8,2.5);
+lavaGlow.position.set(lavaX,lavaY+0.3,lavaZ); scene.add(lavaGlow);
+
+// ── OVERHEAD PENDANT LIGHT ────────────────────────────────────────────────────
+const pendX=-0.5,pendY=5.38,pendZ=-1.8;
+add(new THREE.CylinderGeometry(0.08,0.08,0.02,16),darkMetalM,{p:[pendX,pendY,pendZ]});
+add(new THREE.CylinderGeometry(0.005,0.005,1.25,4),cableM,{p:[pendX,pendY-0.625,pendZ]});
+// Shade — flat industrial dome (simpler, works better)
+add(new THREE.CylinderGeometry(0.005,0.30,0.20,24,1,true),smat({color:0x1c1c1a,roughness:0.5,metalness:0.72,side:THREE.BackSide}),{p:[pendX,pendY-1.32,pendZ]});
+// Shade outer rim
+add(new THREE.TorusGeometry(0.30,0.008,6,24),smat({color:0x2a2a28,roughness:0.4,metalness:0.8}),{p:[pendX,pendY-1.42,pendZ],r:[Math.PI/2,0,0]});
+// Inner emissive disc (warm glow from inside shade)
+add(new THREE.CircleGeometry(0.28,24),smat({color:0xfff8e0,emissive:new THREE.Color(0xfff8e0),emissiveIntensity:1.2,roughness:0.9}),{p:[pendX,pendY-1.415,pendZ],r:[Math.PI/2,0,0],shadow:false});
+// Socket + bulb
+add(new THREE.CylinderGeometry(0.022,0.022,0.05,10),darkMetalM,{p:[pendX,pendY-1.23,pendZ]});
+add(new THREE.SphereGeometry(0.028,10,8),smat({color:0xfff8e8,emissive:new THREE.Color(0xfff0cc),emissiveIntensity:5.0,transparent:true,opacity:0.85}),{p:[pendX,pendY-1.28,pendZ]});
+const overheadLight=new THREE.PointLight(0xfff4dd,2.5,10,1.5);
+overheadLight.position.set(pendX,pendY-1.4,pendZ);
+overheadLight.castShadow=true; overheadLight.shadow.mapSize.set(512,512);
+scene.add(overheadLight);
+
+// ── PROJECTOR + SCREEN ────────────────────────────────────────────────────────
+// Projector on stand at (3.6, 1.42, 1.0), facing exactly -Z (Math.PI rotation on Y)
+// This simplifies all calculations since forward = (0,0,-1) exactly
+
+const PROJ_X=3.6,PROJ_Y=1.42,PROJ_Z=1.0;
+// Stand
+add(new THREE.BoxGeometry(0.38,0.025,0.30),darkMetalM,{p:[PROJ_X,0.012,PROJ_Z]});
+add(new THREE.BoxGeometry(0.04,PROJ_Y-0.1,0.04),darkMetalM,{p:[PROJ_X,PROJ_Y/2,PROJ_Z]});
+add(new THREE.BoxGeometry(0.34,0.02,0.24),smat({color:0x0e0e0e,roughness:0.7}),{p:[PROJ_X,PROJ_Y-0.05,PROJ_Z]});
+
+// Projector body — simple box facing back wall directly
+{
+  const pBody=add(new THREE.BoxGeometry(0.30,0.14,0.58),equipM,{p:[PROJ_X,PROJ_Y+0.08,PROJ_Z-0.24]});
+  // Vent slots on top
+  for(let g=0;g<6;g++) add(new THREE.BoxGeometry(0.22,0.003,0.02),smat({color:0x080808}),{p:[PROJ_X,PROJ_Y+0.15,PROJ_Z-0.10+g*0.055]});
+  // Lens barrel (front face, pointing -Z)
+  add(new THREE.CylinderGeometry(0.05,0.062,0.10,16),smat({color:0x1a1a1a,roughness:0.2,metalness:0.6}),{p:[PROJ_X,PROJ_Y+0.08,PROJ_Z-0.575],r:[Math.PI/2,0,0]});
+  // Lens glass
+  add(new THREE.CircleGeometry(0.040,16),new THREE.MeshPhysicalMaterial({color:0x001122,roughness:0.0,transparent:true,opacity:0.4,transmission:0.65}),{p:[PROJ_X,PROJ_Y+0.08,PROJ_Z-0.625]});
+  // Focus knob on side
+  add(new THREE.CylinderGeometry(0.018,0.020,0.018,10),knobM,{p:[PROJ_X+0.155,PROJ_Y+0.10,PROJ_Z-0.22],r:[0,0,Math.PI/2]});
+  // Branding stripe
+  add(new THREE.BoxGeometry(0.28,0.012,0.002),smat({color:0xffcc44,emissive:new THREE.Color(0xaa8800),emissiveIntensity:0.8}),{p:[PROJ_X,PROJ_Y+0.01,PROJ_Z-0.51]});
+}
+
+// Screen on back wall — positioned for a clear sight line from projector
+const SCREEN_X=1.0,SCREEN_Y=3.2,SCREEN_Z=-5.72,SCREEN_W=2.8,SCREEN_H=2.05;
+// Frame
+add(new THREE.BoxGeometry(SCREEN_W+0.12,SCREEN_H+0.12,0.04),smat({color:0x0e0e0e,roughness:0.7}),{p:[SCREEN_X,SCREEN_Y,SCREEN_Z]});
+// Screen surface
+add(new THREE.PlaneGeometry(SCREEN_W,SCREEN_H),projScreenM,{p:[SCREEN_X,SCREEN_Y,SCREEN_Z+0.025],shadow:false});
+// Hanging wires
+for(const ox of [-SCREEN_W/2+0.06,SCREEN_W/2-0.06]) add(new THREE.CylinderGeometry(0.004,0.004,5.5-SCREEN_Y-0.1,4),cableM,{p:[SCREEN_X+ox,SCREEN_Y+SCREEN_H/2+(5.5-SCREEN_Y-0.1)/2,SCREEN_Z]});
+
+// Projector lens world pos: PROJ_X=3.6, PROJ_Y+0.08=1.50, PROJ_Z-0.625=0.375
+const LENS_WX=PROJ_X, LENS_WY=PROJ_Y+0.08, LENS_WZ=PROJ_Z-0.625;
+// Direction from lens to screen center
+const projDirVec=new THREE.Vector3(SCREEN_X-LENS_WX,SCREEN_Y-LENS_WY,SCREEN_Z-LENS_WZ); // (-2.6, 1.70, -6.095)
+const projDirLen=projDirVec.length(); // ≈ 6.78
+const projDirNorm=projDirVec.clone().normalize();
+const projMidPt=new THREE.Vector3(
+  (LENS_WX+SCREEN_X)/2,(LENS_WY+SCREEN_Y)/2,(LENS_WZ+SCREEN_Z)/2
+); // (2.3, 2.35, -2.86)
+
+// Light cone mesh — tip near lens, base at screen
+// Using setFromUnitVectors(-Y → dirNorm) so base of cone faces screen
+{
+  const coneGeo=new THREE.ConeGeometry(1.4,projDirLen,28,1,true);
+  const coneMat=new THREE.MeshBasicMaterial({
+    color:0xfffce0,transparent:true,opacity:0.045,
+    side:THREE.BackSide,blending:THREE.AdditiveBlending,depthWrite:false
+  });
+  const projCone=new THREE.Mesh(coneGeo,coneMat);
+  projCone.position.copy(projMidPt);
+  // -Y axis → projDirNorm so the base (bottom of cone) faces toward screen
+  const q=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,-1,0),projDirNorm);
+  projCone.setRotationFromQuaternion(q);
+  projCone.castShadow=false;
+  scene.add(projCone);
+  window._projCone=projCone; window._projConeMat=coneMat;
+}
+
+// Projector SpotLight
+const projSpot=new THREE.SpotLight(0xfffce0,3.5,14,Math.PI/8,0.30,1.8);
+projSpot.position.set(LENS_WX,LENS_WY,LENS_WZ);
+projSpot.target.position.set(SCREEN_X,SCREEN_Y,SCREEN_Z);
+projSpot.castShadow=false;
+scene.add(projSpot); scene.add(projSpot.target);
+const projFill=new THREE.PointLight(0xfff8e0,0.7,6.0,2.0);
+projFill.position.set(SCREEN_X,SCREEN_Y,SCREEN_Z-0.1); scene.add(projFill);
+
+// ── NEON SIGN ─────────────────────────────────────────────────────────────────
+const neonX=-1.0,neonY=4.1,neonZ=-5.73;
+// Backing plate (dark, matte)
+add(new THREE.BoxGeometry(2.10,0.58,0.05),smat({color:0x050305,roughness:0.95}),{p:[neonX,neonY,neonZ]});
+// Screws
+for(const ox of [-0.95,0.95]) add(new THREE.CylinderGeometry(0.010,0.010,0.02,8),chromeM,{p:[neonX+ox,neonY,neonZ+0.033]});
+// Neon canvas plane — solid, black base with emissive text (FIXED: no opacity:0)
+add(new THREE.PlaneGeometry(1.95,0.45),neonSignM,{p:[neonX,neonY,neonZ+0.032],shadow:false});
+
+const neonLight=new THREE.PointLight(0xff00ff,2.2,5.0,2.0);
+neonLight.position.set(neonX,neonY,neonZ+0.5); scene.add(neonLight);
+const neonFill=new THREE.PointLight(0xcc00ff,0.5,3.5,2.5);
+neonFill.position.set(neonX,neonY-0.6,neonZ+1.0); scene.add(neonFill);
+// Neon reflection on wall beneath sign
+const neonWallGlow=new THREE.PointLight(0xff00ff,0.35,2.5,2.8);
+neonWallGlow.position.set(neonX,neonY-0.8,neonZ+0.3); scene.add(neonWallGlow);
+
+// ── DUST PARTICLES ────────────────────────────────────────────────────────────
+const dustCount=600;
+const dustPos=new Float32Array(dustCount*3);
+const dustVel=new Float32Array(dustCount*3);
+for(let i=0;i<dustCount;i++){
+  dustPos[i*3]  =(Math.random()-.5)*12;
+  dustPos[i*3+1]= Math.random()*5.2;
+  dustPos[i*3+2]=(Math.random()-.5)*10-2;
+  dustVel[i*3]  =(Math.random()-.5)*0.0018;
+  dustVel[i*3+1]= Math.random()*0.0009+0.0003;
+  dustVel[i*3+2]=(Math.random()-.5)*0.0012;
+}
+const dustGeo=new THREE.BufferGeometry();
+dustGeo.setAttribute('position',new THREE.BufferAttribute(dustPos,3));
+scene.add(new THREE.Points(dustGeo,new THREE.PointsMaterial({
+  color:0xffeecc,size:0.016,transparent:true,opacity:0.32,
+  blending:THREE.AdditiveBlending,depthWrite:false
+})));
+
+// ── MISC DESK PROPS ───────────────────────────────────────────────────────────
+const bookColors=[0x553322,0x224433,0x332244,0x444411];
+let bStackY=DESK_Y+0.035;
+for(let b=0;b<4;b++){
+  const bh=0.035+Math.random()*0.02;
+  add(new THREE.BoxGeometry(0.28,bh,0.22),smat({color:bookColors[b],roughness:0.9}),{p:[-1.65,bStackY+bh/2,DESK_Z-0.18]});
+  add(new THREE.BoxGeometry(0.008,bh,0.22),smat({color:0x888866,roughness:0.8}),{p:[-1.65-0.14,bStackY+bh/2,DESK_Z-0.18]});
+  bStackY+=bh;
+}
+// Coffee mug
+add(new THREE.CylinderGeometry(0.042,0.036,0.09,16),smat({color:0x222222,roughness:0.7}),{p:[1.4,DESK_Y+0.035+0.045,DESK_Z+0.12]});
+add(new THREE.TorusGeometry(0.032,0.008,6,12),smat({color:0x222222,roughness:0.7}),{p:[1.4+0.046,DESK_Y+0.035+0.045,DESK_Z+0.12],r:[0,0,Math.PI/2]});
+// Notebook
+add(new THREE.BoxGeometry(0.22,0.012,0.16),smat({color:0x1a180a,roughness:0.92}),{p:[-1.0,DESK_Y+0.042,DESK_Z+0.1]});
+// Cables on desk
+add(new THREE.TorusGeometry(0.055,0.008,5,18),cableM,{p:[VX+0.18,DESK_Y+0.035+0.012,DESK_Z-0.05],r:[0.4,0.3,0.8]});
+
+// ── MAIN LIGHTING ─────────────────────────────────────────────────────────────
+// Higher ambient so room has presence
+scene.add(new THREE.AmbientLight(0x0d0a08,2.0));
+
+// Room definition lights — critically important for grounding the space
+const backWallLight=new THREE.PointLight(0xcc7733,2.0,14,1.2);
+backWallLight.position.set(-0.5,4.0,-4.5); scene.add(backWallLight);
+const leftWallLight=new THREE.PointLight(0x556688,0.55,10,1.8);
+leftWallLight.position.set(-4.8,2.2,-1.5); scene.add(leftWallLight);
+const rightWallLight=new THREE.PointLight(0x443322,0.35,8,2.0);
+rightWallLight.position.set(5.0,2.0,-1.0); scene.add(rightWallLight);
+const floorBounce=new THREE.PointLight(0xaa6622,0.45,7,2.2);
+floorBounce.position.set(0,0.05,-1.8); scene.add(floorBounce);
+// Warm fill from upper front
+const frontFill=new THREE.PointLight(0xcc8833,0.35,10,1.8);
+frontFill.position.set(1.5,4.5,2.5); scene.add(frontFill);
+// Cool backlight (subtle blue fill from behind scene)
+const coolBack=new THREE.PointLight(0x1a2244,0.20,12,2.0);
+coolBack.position.set(-2.0,3.5,-5.0); scene.add(coolBack);
+
+// Instrument glow
+const lampLight=new THREE.PointLight(0xff8833,1.2,3.5,2.2);
+lampLight.position.set(1.6,2.1,0.4); scene.add(lampLight);
+
+// LED strip ambient fill (warm under-desk glow)
+const ledStripGlow=new THREE.PointLight(0xff8800,0.55,3.5,2.0);
+ledStripGlow.position.set(0,DESK_Y-0.2,DESK_Z+0.45); scene.add(ledStripGlow);
+
+// ── ANIMATION STATE ────────────────────────────────────────────────────────────
+const CYCLE=21,G_IN=6,ALIEN=8,G_OUT=17,SETTLE=19;
+let tvOverride='auto';
+const vuSmooth=new Array(12).fill(0);
+let clock=0, frameN=0;
+const clkObj=new THREE.Clock();
+
+// ── TV CANVAS FUNCTIONS ────────────────────────────────────────────────────────
+function drawTestPattern(ctx,W,H,flicker){
+  const bright=0.85+flicker*0.15;
+  const bars=[{c:'#c0c0c0',w:.143},{c:'#c0c000',w:.143},{c:'#00c0c0',w:.143},{c:'#00c000',w:.143},{c:'#c000c0',w:.143},{c:'#c00000',w:.143},{c:'#0000c0',w:.143},{c:'#000000',w:.001}];
+  let cx=0; ctx.globalAlpha=bright;
+  for(const b of bars){const bw=W*b.w; ctx.fillStyle=b.c; ctx.fillRect(cx,0,bw,H*.67); cx+=bw;}
+  ctx.globalAlpha=1;
+  ctx.strokeStyle='rgba(180,180,180,0.7)'; ctx.lineWidth=1.5;
+  ctx.beginPath(); ctx.arc(W/2,H*.40,H*.24,0,Math.PI*2); ctx.stroke();
+  ctx.lineWidth=0.8; ctx.beginPath(); ctx.moveTo(W/2-H*.24,H*.40); ctx.lineTo(W/2+H*.24,H*.40); ctx.moveTo(W/2,H*.40-H*.24); ctx.lineTo(W/2,H*.40+H*.24); ctx.stroke();
+  ctx.fillStyle='rgba(0,0,0,0.2)';
+  for(let y=0;y<H;y+=3) ctx.fillRect(0,y,W,1);
+  ctx.fillStyle=`rgba(255,255,255,${bright*.55})`; ctx.font='bold 9px monospace';
+  ctx.fillText('SMARTASS AI',6,14); ctx.fillText('CH 7',W-36,14);
+}
+function drawAlien(ctx,W,H,phase,flicker){
+  ctx.fillStyle='#000008'; ctx.fillRect(0,0,W,H);
+  const imgD=ctx.createImageData(W,H); const d=imgD.data;
+  for(let i=0;i<d.length;i+=4){const v=Math.random()*50; d[i]=v*.4; d[i+1]=v*.9; d[i+2]=v; d[i+3]=255;}
+  ctx.putImageData(imgD,0,0);
+  const art=['  .-"""-.  ',' /  O  O \\ ','|  \\___/  |',' \\ .___. / ','  `-----`  '];
+  ctx.font=`bold 12px monospace`; ctx.fillStyle=`rgba(30,210,80,0.92)`;
+  art.forEach((l,i)=>ctx.fillText(l,60,50+i*14+Math.sin(phase*4)*3));
+  const msgs=['YOUR AI IS NOT SMART','MINE HAS 7 ANTENNAS','ERROR: TOO MANY HUMANS','RECALCULATING STUPIDITY','BANDWIDTH: SKULL EXCEEDED'];
+  ctx.font='bold 8px monospace'; ctx.fillStyle=`rgba(210,120,0,0.85)`;
+  ctx.fillText(msgs[Math.floor(phase*.4)%msgs.length],8,H-30+Math.sin(phase*7)*3);
+  ctx.fillStyle='rgba(0,0,0,0.25)';
+  for(let y=0;y<H;y+=2) ctx.fillRect(0,y,W,1);
+}
+function drawStatic(ctx,W,H){
+  const d=ctx.createImageData(W,H); const px=d.data;
+  for(let i=0;i<px.length;i+=4){const v=Math.random()*200; px[i]=v; px[i+1]=v; px[i+2]=v; px[i+3]=255;}
+  ctx.putImageData(d,0,0);
+}
+function updateTVCanvas(t){
+  const phase=t%CYCLE,W=tvW,H=tvH,flicker=.85+Math.sin(t*47.3)*.08+Math.random()*.07;
+  if(tvOverride==='test') drawTestPattern(tvCtx,W,H,flicker);
+  else if(tvOverride==='alien') drawAlien(tvCtx,W,H,t,flicker);
+  else{
+    if(phase<G_IN) drawTestPattern(tvCtx,W,H,flicker);
+    else if(phase<ALIEN){const bl=(phase-G_IN)/(ALIEN-G_IN); drawTestPattern(tvCtx,W,H,flicker*(1-bl)); tvCtx.globalAlpha=bl; drawStatic(tvCtx,W,H); tvCtx.globalAlpha=1;}
+    else if(phase<G_OUT) drawAlien(tvCtx,W,H,t,flicker);
+    else if(phase<SETTLE) drawStatic(tvCtx,W,H);
+    else drawTestPattern(tvCtx,W,H,flicker);
+  }
+  tvTex.needsUpdate=true;
+}
+
+// ── OSCILLOSCOPE ──────────────────────────────────────────────────────────────
+let oscPhaseD=0;
+function updateOscCanvas(t){
+  const W=oscW,H=oscH;
+  oscCtx.fillStyle='rgba(0,8,2,0.18)'; oscCtx.fillRect(0,0,W,H);
+  oscCtx.strokeStyle='rgba(0,80,20,0.3)'; oscCtx.lineWidth=0.5;
+  for(let gx=0;gx<W;gx+=W/8){oscCtx.beginPath(); oscCtx.moveTo(gx,0); oscCtx.lineTo(gx,H); oscCtx.stroke();}
+  for(let gy=0;gy<H;gy+=H/6){oscCtx.beginPath(); oscCtx.moveTo(0,gy); oscCtx.lineTo(W,gy); oscCtx.stroke();}
+  oscPhaseD=t*.08;
+  const freqs=[[3,2],[5,4],[4,3],[2,1],[3,1]];
+  const [fa,fb]=freqs[Math.floor(t*.04)%freqs.length];
+  const steps=600,margin=18,cx=W/2,cy=H/2,rx=W/2-margin,ry=H/2-margin;
+  oscCtx.beginPath();
+  for(let i=0;i<=steps;i++){
+    const theta=(i/steps)*Math.PI*2*Math.max(fa,fb);
+    const px=cx+rx*Math.sin(fa*theta+oscPhaseD),py=cy+ry*Math.sin(fb*theta);
+    if(i===0) oscCtx.moveTo(px,py); else oscCtx.lineTo(px,py);
+  }
+  const tg=0.7+Math.sin(t*1.2)*.15;
+  oscCtx.strokeStyle=`rgba(20,255,80,${tg})`; oscCtx.lineWidth=1.2;
+  oscCtx.shadowColor='#00ff44'; oscCtx.shadowBlur=6; oscCtx.stroke(); oscCtx.shadowBlur=0;
+  oscCtx.font='7px monospace'; oscCtx.fillStyle='rgba(0,200,60,0.6)';
+  oscCtx.fillText(`X-Y  ${fa}:${fb}`,4,H-4);
+  oscTex.needsUpdate=true;
+}
+
+// ── PLASMA CANVAS (science dome) ──────────────────────────────────────────────
+function updatePlasmaCanvas(t){
+  const W=plasmaW,H=plasmaH;
+  plasmaCtx.fillStyle='rgba(4,0,10,0.12)'; plasmaCtx.fillRect(0,0,W,H);
+  for(let i=0;i<10;i++){
+    const phase=t*.65+i*Math.PI/5;
+    const cx=W/2+Math.cos(phase*.68)*W*.42;
+    const cy=H/2+Math.sin(phase*.91)*H*.42;
+    const r=18+Math.sin(phase+i)*10;
+    const hue=(i*36+t*40)%360;
+    const g=plasmaCtx.createRadialGradient(cx,cy,0,cx,cy,r);
+    g.addColorStop(0,`hsla(${hue},100%,80%,0.92)`);
+    g.addColorStop(.4,`hsla(${hue+40},85%,60%,0.40)`);
+    g.addColorStop(1,`hsla(${hue+80},60%,40%,0)`);
+    plasmaCtx.fillStyle=g; plasmaCtx.fillRect(0,0,W,H);
+  }
+  // lightning arc between center and edge
+  if(Math.random()<0.25){
+    plasmaCtx.strokeStyle=`rgba(255,255,255,${0.4+Math.random()*.4})`; plasmaCtx.lineWidth=0.5;
+    plasmaCtx.beginPath(); plasmaCtx.moveTo(W/2,H/2);
+    let lx=W/2,ly=H/2;
+    for(let s=0;s<8;s++){lx+=((Math.random()-.5)*W*.3); ly+=((Math.random()-.5)*H*.3); lx=Math.max(0,Math.min(W,lx)); ly=Math.max(0,Math.min(H,ly)); plasmaCtx.lineTo(lx,ly);}
+    plasmaCtx.stroke();
+  }
+  plasmaTex.needsUpdate=true;
+}
+
+// ── LAVA LAMP CANVAS ───────────────────────────────────────────────────────────
+function updateLavaCanvas(t){
+  lavaCtx.fillStyle='rgba(8,2,0,0.22)'; lavaCtx.fillRect(0,0,lavaW,lavaH);
+  for(let b=0;b<5;b++){
+    const phase=t*.35+b*1.25;
+    const cy=lavaH*.8-Math.abs(Math.sin(phase))*lavaH*.65;
+    const bx=lavaW/2+Math.sin(phase*.7+b)*lavaW*.22;
+    const br=8+Math.sin(phase*.4)*4;
+    const hue=(b*50+t*20)%60+10;
+    const g=lavaCtx.createRadialGradient(bx,cy,0,bx,cy,br);
+    g.addColorStop(0,`hsla(${hue},100%,75%,0.95)`);
+    g.addColorStop(.5,`hsla(${hue+15},90%,55%,0.55)`);
+    g.addColorStop(1,`hsla(${hue+30},70%,40%,0)`);
+    lavaCtx.fillStyle=g; lavaCtx.fillRect(0,0,lavaW,lavaH);
+  }
+  lavaTex.needsUpdate=true;
+}
+
+// ── PROJECTOR SCREEN CANVAS ────────────────────────────────────────────────────
+function drawPortrait(ctx,W,H,t){
+  ctx.fillStyle='#060408'; ctx.fillRect(0,0,W,H);
+  const g=ctx.createRadialGradient(W*.42,H*.32,5,W*.42,H*.32,H*.52);
+  g.addColorStop(0,'rgba(255,235,210,0.96)'); g.addColorStop(.4,'rgba(180,130,80,0.55)'); g.addColorStop(1,'rgba(0,0,0,0)');
+  ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+  ctx.fillStyle='rgba(10,6,18,0.82)'; ctx.beginPath(); ctx.ellipse(W*.43,H*.31,W*.11,H*.16,-.05,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle='rgba(200,150,95,0.78)'; ctx.beginPath(); ctx.ellipse(W*.41,H*.30,W*.085,H*.115,.08,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle='rgba(40,20,8,0.7)'; ctx.beginPath(); ctx.moveTo(W*.08,H); ctx.quadraticCurveTo(W*.22,H*.68,W*.30,H*.54); ctx.lineTo(W*.56,H*.54); ctx.quadraticCurveTo(W*.70,H*.65,W*.88,H); ctx.fill();
+  const vig=ctx.createRadialGradient(W/2,H/2,H*.22,W/2,H/2,H*.75);
+  vig.addColorStop(0,'rgba(0,0,0,0)'); vig.addColorStop(1,'rgba(0,0,0,0.65)');
+  ctx.fillStyle=vig; ctx.fillRect(0,0,W,H);
+  ctx.fillStyle='rgba(255,220,140,0.4)'; ctx.font='11px monospace'; ctx.fillText('f/1.8  1/125s  ISO3200',6,H-8);
+}
+function drawLandscape(ctx,W,H,t){
+  const sg=ctx.createLinearGradient(0,0,0,H*.58);
+  sg.addColorStop(0,'#0c1220'); sg.addColorStop(.55,'#1c2438'); sg.addColorStop(1,'#242a1c');
+  ctx.fillStyle=sg; ctx.fillRect(0,0,W,H);
+  const hg=ctx.createLinearGradient(0,H*.5,0,H*.70);
+  hg.addColorStop(0,'rgba(220,110,15,0.55)'); hg.addColorStop(.5,'rgba(160,60,10,0.25)'); hg.addColorStop(1,'rgba(0,0,0,0)');
+  ctx.fillStyle=hg; ctx.fillRect(0,H*.50,W,H*.20);
+  for(let s=0;s<80;s++){ctx.fillStyle=`rgba(255,255,255,${.2+Math.random()*.5})`; ctx.fillRect(Math.random()*W,Math.random()*H*.50,1,1);}
+  ctx.fillStyle='#050708'; ctx.beginPath(); ctx.moveTo(0,H);
+  for(let x=0;x<=W;x+=W/28) ctx.lineTo(x,H*.56+Math.sin(x/W*Math.PI*5+t*.05)*H*.038+Math.sin(x/9)*H*.02);
+  ctx.lineTo(W,H); ctx.fill();
+  ctx.fillStyle='rgba(255,200,120,0.38)'; ctx.font='10px monospace'; ctx.fillText('16mm  f/8  ND1000',6,H-8);
+}
+function drawAbstract(ctx,W,H,t){
+  ctx.fillStyle='rgba(4,3,8,0.12)'; ctx.fillRect(0,0,W,H);
+  if(Math.random()<.015){ctx.fillStyle='#040308'; ctx.fillRect(0,0,W,H);}
+  for(let r=0;r<8;r++){
+    const radius=(r+1)*H/18;
+    const ccx=W/2+Math.sin(t*.26+r*.9)*W*.09, ccy=H/2+Math.cos(t*.20+r*1.1)*H*.09;
+    const hue=(r*45+t*18)%360;
+    ctx.strokeStyle=`hsla(${hue},80%,62%,${.22+r*.032})`; ctx.lineWidth=1.5;
+    ctx.beginPath();
+    for(let a=0;a<=360;a+=2){const rad=a*Math.PI/180; const dist=radius+Math.sin(a*.12+t*.6+r)*radius*.16; const px=ccx+Math.cos(rad)*dist,py=ccy+Math.sin(rad)*dist; if(a===0) ctx.moveTo(px,py); else ctx.lineTo(px,py);}
+    ctx.closePath(); ctx.stroke();
+  }
+  ctx.fillStyle='rgba(200,180,100,0.38)'; ctx.font='10px monospace'; ctx.fillText('FINE ART / ABSTRACT',6,H-8);
+}
+function drawGraphic(ctx,W,H,t){
+  ctx.fillStyle='#f0e6cc'; ctx.fillRect(0,0,W,H);
+  ctx.fillStyle='#12082a'; ctx.fillRect(0,0,W*.5,H);
+  const fs=Math.floor(H*.30);
+  ctx.font=`bold ${fs}px serif`;
+  ctx.fillStyle='#ddc880'; ctx.fillText('SM',8,H*.56+fs*.3);
+  ctx.fillStyle='#12082a'; ctx.fillText('SM',W*.5+6,H*.56+fs*.3);
+  for(let i=0;i<5;i++){ctx.fillStyle=`rgba(180,80,20,${.55-i*.08})`; ctx.fillRect(W*.452,i*H/5,W*.096,H/5-4);}
+  ctx.fillStyle='rgba(12,6,32,0.5)'; ctx.font='10px monospace'; ctx.fillText('GRAPHIC DESIGN',W*.52+2,H-8);
+}
+function updateProjCanvas(t){
+  const artworks=[drawPortrait,drawLandscape,drawAbstract,drawGraphic];
+  const idx=Math.floor(t/10)%artworks.length;
+  artworks[idx](projCtx,projW,projH,t);
+  // Film grain
+  for(let i=0;i<400;i++){const gx=Math.random()*projW,gy=Math.random()*projH; projCtx.fillStyle=`rgba(255,255,255,${Math.random()*.04})`; projCtx.fillRect(gx,gy,1,1);}
+  // Vignette
+  const vig=projCtx.createRadialGradient(projW/2,projH/2,projH*.18,projW/2,projH/2,projH*.72);
+  vig.addColorStop(0,'rgba(0,0,0,0)'); vig.addColorStop(1,'rgba(0,0,0,0.4)');
+  projCtx.fillStyle=vig; projCtx.fillRect(0,0,projW,projH);
+  projTex.needsUpdate=true;
+}
+
+// ── NEON CANVAS — FIXED: fill black background first ──────────────────────────
+function updateNeonCanvas(t,intensity){
+  // Always fill black first so plane is solid even at low intensity
+  neonCtx.fillStyle='#000000';
+  neonCtx.fillRect(0,0,neonW,neonH);
+  if(intensity<0.01){neonTex.needsUpdate=true; return;}
+  const flk=intensity*(0.90+Math.sin(t*19.3)*.05+(Math.random()<0.022?-0.6:0));
+  const f=Math.max(0,flk);
+  neonCtx.save();
+  // Outer glow (wide, soft)
+  neonCtx.shadowBlur=32; neonCtx.shadowColor=`rgba(220,0,255,${f*.7})`;
+  neonCtx.fillStyle=`rgba(255,80,255,${f})`; neonCtx.font='bold 46px monospace'; neonCtx.textAlign='center';
+  neonCtx.fillText('SMARTASS.AI',neonW/2,neonH*.76);
+  // Inner bright core
+  neonCtx.shadowBlur=8; neonCtx.shadowColor=`rgba(255,200,255,${f})`;
+  neonCtx.fillStyle=`rgba(255,200,255,${f*.85})`; neonCtx.fillText('SMARTASS.AI',neonW/2,neonH*.76);
+  // Subtle reflection below
+  neonCtx.globalAlpha=f*.10;
+  neonCtx.scale(1,-0.3); neonCtx.filter='blur(2px)';
+  neonCtx.fillStyle=`rgba(200,50,255,0.9)`; neonCtx.fillText('SMARTASS.AI',neonW/2,-neonH*2.8);
+  neonCtx.restore();
+  neonTex.needsUpdate=true;
+}
+
+// ── UI CONTROLS ───────────────────────────────────────────────────────────────
+const dimmerSlider=document.getElementById('dimmerSlider');
+const overheadSlEl=document.getElementById('overheadSl');
+const tubeSlEl=document.getElementById('tubeSl');
+const projSlEl=document.getElementById('projSl');
+const neonSlEl=document.getElementById('neonSl');
+const plasmaSlEl=document.getElementById('plasmaSl');
+
+let dimmerValue=.30, overheadVal=.40, tubeVal=.75, projVal=.65, neonVal=.85, plasmaVal=.80;
+
+dimmerSlider.addEventListener('input',()=>dimmerValue=dimmerSlider.value/100);
+overheadSlEl.addEventListener('input',()=>overheadVal=overheadSlEl.value/100);
+tubeSlEl.addEventListener('input',()=>tubeVal=tubeSlEl.value/100);
+projSlEl.addEventListener('input',()=>projVal=projSlEl.value/100);
+neonSlEl.addEventListener('input',()=>neonVal=neonSlEl.value/100);
+plasmaSlEl.addEventListener('input',()=>plasmaVal=plasmaSlEl.value/100);
+
+const btnAuto=document.getElementById('btnAuto');
+const btnBars=document.getElementById('btnBars');
+const btnAlien=document.getElementById('btnAlien');
+function setTV(mode){
+  tvOverride=mode;
+  [btnAuto,btnBars,btnAlien].forEach(b=>b.classList.remove('on'));
+  if(mode==='auto') btnAuto.classList.add('on');
+  else if(mode==='test') btnBars.classList.add('on');
+  else if(mode==='alien') btnAlien.classList.add('on');
+}
+btnAuto.addEventListener('click',()=>setTV('auto'));
+btnBars.addEventListener('click',()=>setTV('test'));
+btnAlien.addEventListener('click',()=>setTV('alien'));
+
+// ── RESIZE ────────────────────────────────────────────────────────────────────
+window.addEventListener('resize',()=>{
+  cam.aspect=innerWidth/innerHeight; cam.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight); composer.setSize(innerWidth,innerHeight);
+  bloom.resolution.set(innerWidth,innerHeight);
+});
+
+// ── ANIMATE ────────────────────────────────────────────────────────────────────
+function animate(){
+  requestAnimationFrame(animate);
+  const dt=clkObj.getDelta(); clock+=dt; const t=clock;
+  frameN++;
+  const phase=t%CYCLE, isAlien=phase>=ALIEN&&phase<G_OUT;
+
+  controls.update();
+
+  // Canvas updates (staggered)
+  if(frameN%2===0) updateTVCanvas(t);
+  if(frameN%3===0) updateOscCanvas(t);
+  if(frameN%4===0){ updatePlasmaCanvas(t); updateLavaCanvas(t); }
+  if(frameN%6===0){ updateProjCanvas(t); updateNeonCanvas(t,neonVal); }
+
+  // Dust particles
+  const dp=dustGeo.attributes.position.array;
+  for(let i=0;i<dustCount;i++){
+    dp[i*3]+=dustVel[i*3]; dp[i*3+1]+=dustVel[i*3+1]; dp[i*3+2]+=dustVel[i*3+2];
+    if(dp[i*3+1]>5.3){dp[i*3+1]=.1; dp[i*3]=(Math.random()-.5)*12; dp[i*3+2]=(Math.random()-.5)*10-2;}
+    if(Math.abs(dp[i*3])>7) dustVel[i*3]*=-1;
+  }
+  dustGeo.attributes.position.needsUpdate=true;
+
+  // ── Gyroscope rings on dome
+  domeRing1.rotation.z+=0.0095;
+  domeRing1.rotation.x+=0.0038;
+  domeRing2.rotation.y+=0.0072;
+  domeRing2.rotation.z-=0.0025;
+  domeRing3.rotation.x-=0.0058;
+  domeRing3.rotation.y+=0.0088;
+
+  // ── Orbiting motes around dome
+  for(let i=0;i<domeOrbiters.length;i++){
+    const o=domeOrbiters[i];
+    o.phase+=0.012;
+    const sa=o.phase+(i/domeOrbiters.length)*Math.PI*2;
+    const r=0.26+Math.sin(t*.8+i)*.04;
+    o.mesh.position.set(
+      domeCabX+Math.cos(sa)*r,
+      1.56+Math.sin(sa*1.3+t*.5)*.10,
+      domeCabZ+Math.sin(sa)*r
+    );
+  }
+
+  // ── Dome lights
+  const dHue=(t*.10)%1;
+  domeGlow1.color.setHSL(dHue,1.0,.55);
+  domeGlow1.intensity=plasmaVal*(2.2+Math.sin(t*1.4)*.7);
+  domeGlow2.intensity=plasmaVal*(1.3+Math.sin(t*2.1+1)*.5);
+  domeCast.intensity=plasmaVal*(0.7+Math.sin(t*.9)*.3);
+  domeContentM.emissiveIntensity=plasmaVal*4.0;
+
+  // ── Rotating beacon (sweeps around room)
+  beaconLight.position.x=RX+Math.cos(t*0.8)*.22;
+  beaconLight.position.z=RZ+rD/2-0.06+Math.sin(t*0.8)*.22;
+  beaconLight.target.position.set(beaconLight.position.x+Math.cos(t*0.8+.4)*4, 2.0, beaconLight.position.z+Math.sin(t*0.8+.4)*4);
+  beaconLight.intensity=3.5+Math.sin(t*1.6)*.8;
+  beaconLight.target.updateMatrixWorld();
+
+  // ── Lava lamp glow pulse
+  lavaGlow.intensity=1.2+Math.sin(t*1.15)*.5;
+  lavaGlow.color.setHSL((.08+Math.sin(t*.35)*.05),1.0,.55);
+
+  // ── Arc flash near vacuum tubes (rare, dramatic)
+  arcLight.intensity=Math.max(0,arcLight.intensity*.78+(Math.random()<.006?9.0:0));
+
+  // ── TV
+  if(isAlien){tvLight.intensity=2.0+Math.random()*2.5; tvLight.color.setHex(Math.random()<.15?0x44ff44:0x44aaee);}
+  else{tvLight.intensity+=(2.8-tvLight.intensity)*.1; tvLight.color.setHex(0x44aaee);}
+
+  // ── Oscilloscope glow
+  oscGlow.intensity=.8+Math.sin(t*1.8)*.25+Math.sin(t*7.3)*.1;
+
+  // ── Overhead
+  overheadLight.intensity=overheadVal*5.0;
+
+  // ── Bare bulb dimmer
+  bareLight.intensity=dimmerValue*22;
+  bareBulbM.emissiveIntensity=dimmerValue*9+(dimmerValue>.05?.4:.0);
+  dimKnob.rotation.y=dimmerValue*Math.PI*1.5-Math.PI*.75;
+
+  // ── Tube glow
+  const tubePulse=tubeVal*(.5+Math.sin(t*.78)*.08+Math.sin(t*3.3)*.03);
+  tubeGlassM.emissiveIntensity=tubePulse;
+  tubeHotM.emissiveIntensity=tubeVal*(3.8+Math.sin(t*1.1)*.6+Math.sin(t*.3)*.3);
+  tubeGlow1.intensity=tubeVal*(1.5+Math.sin(t*.82)*.25);
+  tubeGlow2.intensity=tubeVal*(1.0+Math.sin(t*.65+1.3)*.2);
+
+  // ── Projector
+  projSpot.intensity=projVal*6.0;
+  projFill.intensity=projVal*1.0;
+  projScreenM.emissiveIntensity=projVal*1.0;
+  if(window._projCone) window._projConeMat.opacity=projVal*.06;
+
+  // ── Neon
+  const neonFlk=neonVal*(.90+Math.sin(t*13.7)*.05+(Math.random()<.022?-.55:0));
+  neonLight.intensity=Math.max(0,neonFlk)*2.5;
+  neonFill.intensity=Math.max(0,neonFlk)*.6;
+  neonWallGlow.intensity=Math.max(0,neonFlk)*.45;
+  neonSignM.emissiveIntensity=Math.max(0,neonFlk)*5.0;
+
+  // ── VU meter
+  const signal=Math.abs(Math.sin(t*2.15)+Math.sin(t*3.7)*.5)*.6;
+  for(let i=0;i<12;i++){
+    const thresh=i/11;
+    let sig=isAlien?(Math.random()<.55?1.0:.0):Math.max(0,signal-thresh*.4+Math.sin(t*4+i*.4)*.15);
+    const target=sig>thresh?(1.8+sig*2.8):.0;
+    vuSmooth[i]+=(target-vuSmooth[i])*.25;
+    vuBars[i].mat.emissiveIntensity=vuSmooth[i];
+  }
+
+  // ── Reels
+  reel1.rotation.z+=.005;
+  reel2.rotation.z-=.0035;
+
+  composer.render();
+}
+animate();
+</script>
+</body>
+</html>

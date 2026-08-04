@@ -1,0 +1,44 @@
+# ── media.smccabe-marketing.com ───────────────────────────────────────────────
+# Add this block to your main Caddyfile on the VPS (usually /etc/caddy/Caddyfile
+# or wherever your existing Caddy config lives).
+#
+# The media-library container must be on the same Docker network as Caddy
+# (caddy-net, as defined in docker-compose.yml).
+
+media.smccabe-marketing.com {
+    # Reverse proxy to the container.
+    # "media-library" is the service name in docker-compose.yml — Docker's
+    # internal DNS resolves it automatically on caddy-net.
+    reverse_proxy media-library:3000
+
+    # Large file uploads (match MAX_UPLOAD_MB in .env)
+    request_body {
+        max_size 500MB
+    }
+
+    # Compression for API responses and the admin UI
+    encode zstd gzip
+
+    # Security headers
+    header {
+        X-Content-Type-Options    "nosniff"
+        X-Frame-Options           "SAMEORIGIN"
+        Referrer-Policy           "strict-origin-when-cross-origin"
+        # Remove server fingerprint
+        -Server
+    }
+
+    # Caddy handles TLS automatically via Let's Encrypt
+    tls {
+        # Uses your global ACME settings; nothing extra needed for a standard setup
+    }
+
+    log {
+        output file /var/log/caddy/media.log {
+            roll_size     50mb
+            roll_keep     5
+            roll_keep_for 720h
+        }
+        format json
+    }
+}

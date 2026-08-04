@@ -1,0 +1,115 @@
+# ============================================================
+# Docker Compose — smccabe-marketing.com services
+# ============================================================
+# Each project runs in its own container.
+# Caddy (installed on the host) handles SSL + reverse proxy.
+# To add a new project: add a service here + update Caddyfile.
+# ============================================================
+
+services:
+
+  # --- Synthesizer / Drum Machine ---
+  synth:
+    build:
+      context: ../projects/synth
+      dockerfile: Dockerfile
+    container_name: synth-app
+    restart: unless-stopped
+    ports:
+      - "3001:3000"
+    volumes:
+      - synth-data:/app/data
+    environment:
+      - NODE_ENV=production
+
+  # --- Personal Dashboard / IoT Hub ---
+  dashboard:
+    build:
+      context: ../projects/dashboard
+      dockerfile: Dockerfile
+    container_name: dashboard-app
+    restart: unless-stopped
+    ports:
+      - "3002:3000"
+    volumes:
+      - dash-data:/app/data
+    environment:
+      - NODE_ENV=production
+
+  # --- Media Library ---
+  media-library:
+    build:
+      context: ../projects/media-library
+      dockerfile: Dockerfile
+    container_name: media-app
+    restart: unless-stopped
+    ports:
+      - "3003:3000"
+    volumes:
+      - media-data:/app/data
+      - media-uploads:/app/uploads
+    environment:
+      - NODE_ENV=production
+      - MAX_UPLOAD_SIZE=100MB
+
+  # --- Lab / Experiments ---
+  lab:
+    build:
+      context: ../projects/lab
+      dockerfile: Dockerfile
+    container_name: lab-app
+    restart: unless-stopped
+    ports:
+      - "3004:3000"
+    volumes:
+      - lab-data:/app/data
+    environment:
+      - NODE_ENV=production
+
+  # --- Dev / Staging environment ---
+  dev:
+    build:
+      context: ../projects/dev
+      dockerfile: Dockerfile
+    container_name: dev-app
+    restart: unless-stopped
+    ports:
+      - "3005:3000"
+    volumes:
+      - dev-data:/app/data
+    environment:
+      - NODE_ENV=development
+
+  # --- IoT Hub (standalone) ---
+  iot:
+    build:
+      context: ../projects/iot
+      dockerfile: Dockerfile
+    container_name: iot-app
+    restart: unless-stopped
+    ports:
+      - "3006:3000"
+    volumes:
+      - iot-data:/app/data
+    environment:
+      - NODE_ENV=production
+
+  # --- Watchtower: auto-update containers when images change ---
+  watchtower:
+    image: containrrr/watchtower
+    container_name: watchtower
+    restart: unless-stopped
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      - WATCHTOWER_CLEANUP=true
+      - WATCHTOWER_POLL_INTERVAL=300
+
+volumes:
+  synth-data:
+  dash-data:
+  media-data:
+  media-uploads:
+  lab-data:
+  dev-data:
+  iot-data:

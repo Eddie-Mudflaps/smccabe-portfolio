@@ -1,0 +1,19 @@
+version: "3.9"
+
+services:
+  media-library:
+    build: .
+    container_name: media-library
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - media-storage:/app/storage
+      - media-db:/app/data
+    environment:
+      - DB_PATH=/app/data/media.db
+
+volumes:
+  media-storage:
+  media-db:

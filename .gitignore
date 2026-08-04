@@ -1,0 +1,26 @@
+# Dependencies / build output
+node_modules/
+dist/
+build/
+.vite/
+
+# Local env + secrets — never commit VPS creds or API keys
+.env
+.env.*
+!.env.example
+
+# Editor / OS noise
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+
+# Scratch + temp working copies (the _test-*.html pattern is used for
+# throwaway experiment copies; keep them out of history)
+_test-*.html
+*.tmp
+*.log
+
+# Self-hosted media library runtime storage
+media-library/storage/
