@@ -1,0 +1,2291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SmartAss AI Solutions — Sean McCabe</title>
+<meta name="description" content="SmartAss AI Solutions. AI workflows, interfaces, and self-hosted infrastructure, built by Sean McCabe.">
+
+<!--
+  ============================================================================
+  SMARTASS AI SOLUTIONS — HOMEPAGE MOCKUP v3
+  Lineage: v1 (Claude) -> v2 (external LLM pass) -> v3 (this file).
+  v3 adds: monitor wall, painted ops floor, ceiling light rig, lab bench +
+  specimen tank, 8 clickable secrets with WebAudio sound + discovery counter,
+  and two REAL AI-video TV channels (assets/alien-dance.mp4, alien-dj.mp4 —
+  optional; the page still works standalone without the assets folder).
+  ============================================================================
+  Two front doors, one content source:
+
+    FULL  a Three.js control-room scene. Six tactile objects, each one a
+          section of the site. Click an object, the camera moves, a panel opens.
+    LITE  a flat, fast, no-WebGL page. No 3D library is downloaded at all.
+
+  The switch between them is always on screen (top right) and the choice is
+  remembered in localStorage. Lite is chosen automatically on data-saver,
+  slow connections, low memory, low CPU, reduced-motion, small touch screens,
+  and anywhere WebGL is missing. If the 3D scene runs slow once it is open,
+  the page offers the lite site instead of grinding.
+
+  Both modes render from the same CONTENT object below. Edit copy once.
+
+  Palette: design-systems/smartass-ai.md (Grape, Magenta, Teal, Blush, Ink).
+  Geometry is procedural, same approach as retro-studio.html. No model files
+  are loaded, so the whole page is one HTTP request plus three.js.
+  ============================================================================
+-->
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<style>
+:root{
+  /* Core brand. Fixed in both themes. */
+  --grape:#8A2D9C; --grape-300:#BE81D0; --grape-400:#A555BC;
+  --magenta:#C42A8E; --magenta-300:#E56FB0;
+  --teal:#12A19A; --teal-300:#56C6BC; --teal-solid:#0C6E6A;
+  --blush:#E7A6AC; --ink:#16131D; --bone:#FAF7FB;
+  --warn:#F5A524; --ok:#1F8F5A;
+
+  /* Dark UI ground. */
+  --bg:#101618; --surface:#182326; --surface-2:#223034;
+  --text:#F3F0E7; --muted:#9BAEAA; --border:#314346;
+
+  --mono:'JetBrains Mono', ui-monospace, 'Cascadia Mono', Consolas, 'Courier New', monospace;
+  --sans:'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', sans-serif;
+}
+
+*,*::before,*::after{ margin:0; padding:0; box-sizing:border-box; }
+html{ -webkit-text-size-adjust:100%; }
+body{
+  background:var(--bg); color:var(--text);
+  font-family:var(--sans); line-height:1.6;
+  -webkit-font-smoothing:antialiased;
+}
+body.mode-full{ overflow:hidden; }
+canvas{ display:block; }
+a{ color:inherit; }
+:focus-visible{ outline:2px solid var(--teal-300); outline-offset:3px; border-radius:2px; }
+
+.kicker{
+  font-family:var(--mono); font-size:10px; letter-spacing:.24em;
+  text-transform:uppercase; color:var(--teal-300);
+}
+
+/* ==========================================================================
+   THE SWITCH. Present in both modes, always.
+   ========================================================================== */
+#modeSwitch{
+  position:fixed; top:16px; right:16px; z-index:900;
+  display:flex; align-items:center; gap:8px;
+  padding:9px 14px; cursor:pointer;
+  background:rgba(25,19,34,.86); backdrop-filter:blur(10px);
+  border:1px solid var(--border); border-radius:999px;
+  color:var(--text); font-family:var(--mono);
+  font-size:10px; letter-spacing:.14em; text-transform:uppercase;
+  transition:border-color .18s, color .18s, background .18s;
+}
+#modeSwitch:hover{ border-color:var(--teal); color:var(--teal-300); }
+#modeSwitch .dot{
+  width:6px; height:6px; border-radius:50%;
+  background:var(--teal); box-shadow:0 0 8px var(--teal);
+}
+#modeSwitch .sub{ color:var(--muted); text-transform:none; letter-spacing:.04em; font-size:9px; }
+@media (max-width:520px){ #modeSwitch .sub{ display:none; } }
+
+/* ==========================================================================
+   LITE SITE
+   ========================================================================== */
+#lite{ display:none; }
+body.mode-lite #lite{ display:block; }
+.wrap{ max-width:880px; margin:0 auto; padding:0 22px; }
+
+.lite-banner{
+  border-bottom:1px solid var(--border);
+  background:linear-gradient(90deg, rgba(138,45,156,.16), rgba(18,161,154,.10));
+}
+.lite-banner .wrap{
+  display:flex; flex-wrap:wrap; gap:6px 14px;
+  align-items:baseline; padding-top:12px; padding-bottom:12px;
+  font-family:var(--mono); font-size:11px; color:var(--muted);
+}
+.lite-banner b{ color:var(--teal-300); font-weight:500; }
+.lite-banner button{
+  font:inherit; color:var(--grape-300); background:none;
+  border:none; border-bottom:1px solid currentColor;
+  cursor:pointer; padding:0;
+}
+.lite-banner button:hover{ color:var(--magenta-300); }
+/* Keep the banner clear of the fixed switch on narrow screens. */
+@media (max-width:700px){ .lite-banner .wrap{ padding-top:62px; } }
+
+header.lite-head{ padding:64px 0 46px; border-bottom:1px solid var(--border); }
+.wordmark{
+  display:flex; align-items:center; gap:11px; margin-bottom:26px;
+}
+.wordmark .glyph{
+  width:30px; height:30px; flex:none; border-radius:7px;
+  background:linear-gradient(135deg, var(--grape), var(--magenta));
+  display:grid; place-items:center;
+  font-family:var(--mono); font-size:14px; font-weight:700; color:#fff;
+}
+.wordmark .txt{
+  font-family:var(--mono); font-size:12px; letter-spacing:.2em;
+  text-transform:uppercase; color:var(--text);
+}
+header.lite-head h1{
+  font-size:clamp(2.1rem, 6vw, 3.4rem); line-height:1.08;
+  font-weight:700; letter-spacing:-.02em; margin:14px 0 18px;
+}
+header.lite-head h1 span{
+  background:linear-gradient(100deg, var(--grape-300), var(--magenta-300) 55%, var(--teal-300));
+  -webkit-background-clip:text; background-clip:text; color:transparent;
+}
+header.lite-head .pitch{
+  font-size:1.05rem; color:#CFC4D8; max-width:56ch;
+}
+.actions{ display:flex; flex-wrap:wrap; gap:10px; margin-top:28px; }
+.btn{
+  display:inline-flex; align-items:center; gap:8px;
+  padding:11px 18px; border-radius:8px; cursor:pointer;
+  font-family:var(--mono); font-size:11px; letter-spacing:.12em;
+  text-transform:uppercase; text-decoration:none;
+  border:1px solid var(--border); background:var(--surface); color:var(--text);
+  transition:border-color .18s, background .18s, color .18s;
+}
+.btn:hover{ border-color:var(--grape-400); background:var(--surface-2); }
+.btn.primary{
+  background:var(--grape); border-color:var(--grape); color:#fff;
+}
+.btn.primary:hover{ background:var(--magenta); border-color:var(--magenta); }
+.btn[hidden]{ display:none; }
+
+section.lite-sec{ padding:52px 0; border-bottom:1px solid var(--border); }
+section.lite-sec h2{
+  font-size:1.45rem; font-weight:700; letter-spacing:-.01em; margin:10px 0 22px;
+}
+
+.cards{ display:grid; gap:14px; grid-template-columns:repeat(auto-fit, minmax(272px,1fr)); }
+.card{
+  display:block; text-decoration:none;
+  padding:22px; border:1px solid var(--border); border-radius:12px;
+  background:var(--surface); transition:border-color .18s, transform .18s, background .18s;
+}
+.card:hover{ border-color:var(--grape-400); background:var(--surface-2); transform:translateY(-2px); }
+.card .top{ display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
+.card h3{ font-size:1.06rem; font-weight:650; margin:9px 0 8px; }
+.card p{ font-size:.9rem; color:#B6A9C1; }
+.card .obj{
+  font-family:var(--mono); font-size:9px; letter-spacing:.16em; text-transform:uppercase;
+  color:var(--muted); border:1px solid var(--border); border-radius:5px;
+  padding:3px 7px; white-space:nowrap; flex:none;
+}
+.card .meta{ display:flex; flex-wrap:wrap; gap:6px; margin-top:14px; }
+.card .meta span{
+  font-family:var(--mono); font-size:9px; letter-spacing:.08em;
+  color:var(--teal-300); border:1px solid rgba(18,161,154,.3);
+  border-radius:999px; padding:2px 9px;
+}
+.card .go{
+  display:inline-block; margin-top:16px;
+  font-family:var(--mono); font-size:10px; letter-spacing:.14em;
+  text-transform:uppercase; color:var(--grape-300);
+}
+.card.soon{ opacity:.55; pointer-events:none; }
+
+.svc{ display:grid; gap:12px; grid-template-columns:repeat(auto-fit, minmax(228px,1fr)); }
+.svc div{ padding:18px; border:1px solid var(--border); border-radius:10px; background:var(--surface); }
+.svc h4{ font-size:.96rem; font-weight:650; margin:8px 0 6px; }
+.svc p{ font-size:.85rem; color:#B6A9C1; }
+
+.chips{ display:flex; flex-wrap:wrap; gap:7px; }
+.chips span{
+  font-family:var(--mono); font-size:10px; letter-spacing:.06em;
+  padding:6px 12px; border-radius:999px;
+  border:1px solid var(--border); color:#C6B9CF;
+}
+.contact a{
+  font-family:var(--mono); font-size:1rem; color:var(--teal-300);
+  text-decoration:none; border-bottom:1px solid rgba(86,198,188,.4);
+}
+.contact a:hover{ color:var(--magenta-300); border-color:currentColor; }
+footer.lite-foot{
+  padding:30px 0 44px; font-family:var(--mono);
+  font-size:10px; letter-spacing:.14em; color:#584C63;
+}
+
+/* ==========================================================================
+   FULL 3D SITE
+   ========================================================================== */
+#full{ display:none; }
+body.mode-full #full{ display:block; }
+#scene{ position:fixed; inset:0; z-index:1; }
+
+#hudTop{
+  position:fixed; top:18px; left:22px; z-index:60;
+  display:flex; align-items:center; gap:11px; pointer-events:none;
+}
+#hudTop .glyph{
+  width:26px; height:26px; border-radius:6px;
+  background:linear-gradient(135deg, var(--grape), var(--magenta));
+  display:grid; place-items:center;
+  font-family:var(--mono); font-size:12px; font-weight:700; color:#fff;
+}
+#hudTop .lines{ font-family:var(--mono); line-height:1.45; }
+#hudTop .l1{ font-size:11px; letter-spacing:.2em; text-transform:uppercase; color:rgba(244,238,248,.9); }
+#hudTop .l2{ font-size:9px; letter-spacing:.1em; color:var(--muted); }
+
+#hint{
+  position:fixed; bottom:20px; left:22px; z-index:60; pointer-events:none;
+  font-family:var(--mono); font-size:9.5px; letter-spacing:.1em;
+  line-height:1.95; color:rgba(155,139,166,.62);
+}
+#hint b{ color:var(--teal-300); font-weight:400; }
+#hudTop .l3{ font-size:9px; letter-spacing:.1em; color:var(--teal-300); }
+#hudTop .l3 i{ font-style:normal; animation:blink 2.2s infinite; }
+@keyframes blink{ 0%,60%{opacity:1} 80%{opacity:.25} 100%{opacity:1} }
+
+/* Sound chip, sits under the mode switch. */
+#sndBtn{
+  position:fixed; top:60px; right:16px; z-index:900;
+  display:none; align-items:center; gap:8px;
+  padding:8px 13px; cursor:pointer;
+  background:rgba(25,19,34,.86); backdrop-filter:blur(10px);
+  border:1px solid var(--border); border-radius:999px;
+  color:var(--text); font-family:var(--mono);
+  font-size:10px; letter-spacing:.14em; text-transform:uppercase;
+  transition:border-color .18s, color .18s;
+}
+body.mode-full #sndBtn{ display:flex; }
+#sndBtn:hover{ border-color:var(--magenta); color:var(--magenta-300); }
+#sndBtn .dot{ width:6px; height:6px; border-radius:50%; background:var(--teal); box-shadow:0 0 8px var(--teal); }
+#sndBtn.muted .dot{ background:var(--muted); box-shadow:none; }
+#sndBtn.muted{ color:var(--muted); }
+
+/* Secrets counter. Appears after the first discovery. */
+#found{
+  position:fixed; bottom:20px; left:50%; transform:translateX(-50%); z-index:60;
+  display:flex; align-items:center; gap:9px;
+  padding:8px 15px; cursor:default;
+  background:rgba(25,19,34,.86); backdrop-filter:blur(10px);
+  border:1px solid var(--border); border-radius:999px;
+  color:var(--text); font-family:var(--mono);
+  font-size:10px; letter-spacing:.16em; text-transform:uppercase;
+}
+#found[hidden]{ display:none; }
+#found .n{ color:var(--teal-300); }
+#found.done{ border-color:var(--magenta); }
+#found.done .n{ color:var(--magenta-300); }
+
+/* Object index. Doubles as the keyboard path through the scene. */
+#index{
+  position:fixed; bottom:20px; right:20px; z-index:60;
+  width:184px; padding:11px 12px 12px;
+  background:rgba(25,19,34,.84); backdrop-filter:blur(10px);
+  border:1px solid var(--border); border-radius:10px;
+}
+#index .ttl{
+  font-family:var(--mono); font-size:9px; letter-spacing:.2em;
+  text-transform:uppercase; color:var(--muted);
+  padding-bottom:7px; margin-bottom:6px; border-bottom:1px solid var(--border);
+}
+#index button{
+  display:flex; width:100%; align-items:center; gap:8px;
+  padding:5px 6px; margin:1px 0; cursor:pointer;
+  background:none; border:1px solid transparent; border-radius:5px;
+  font-family:var(--mono); font-size:10px; letter-spacing:.1em;
+  text-transform:uppercase; color:#B6A9C1; text-align:left;
+  transition:background .15s, color .15s, border-color .15s;
+}
+#index button:hover, #index button.active{
+  background:rgba(138,45,156,.2); border-color:var(--grape-400); color:var(--text);
+}
+#index button i{ width:5px; height:5px; border-radius:50%; background:var(--teal); flex:none; font-style:normal; }
+#toyList{ display:grid; grid-template-columns:1fr 1fr; gap:1px; }
+#toyList button i{ background:var(--magenta-300); }
+@media (max-width:720px){ #index{ display:none; } }
+
+#tip{
+  position:fixed; z-index:70; pointer-events:none; opacity:0;
+  padding:5px 10px; border-radius:6px; transform:translate(-50%,-160%);
+  background:rgba(14,11,19,.94); border:1px solid var(--grape-400);
+  font-family:var(--mono); font-size:10px; letter-spacing:.12em;
+  text-transform:uppercase; color:var(--text); white-space:nowrap;
+  transition:opacity .14s;
+}
+#tip.on{ opacity:1; }
+
+/* Content panel that opens when an object is clicked. */
+#panel{
+  position:fixed; top:0; right:0; bottom:0; z-index:80;
+  width:min(430px, 100%); padding:80px 34px 34px;
+  overflow-y:auto;
+  background:rgba(14,11,19,.93); backdrop-filter:blur(18px);
+  border-left:1px solid var(--border);
+  transform:translateX(102%); transition:transform .42s cubic-bezier(.22,.9,.28,1);
+}
+#panel.open{ transform:none; }
+#panel .close{
+  position:absolute; top:22px; right:24px; cursor:pointer;
+  width:30px; height:30px; border-radius:50%;
+  background:none; border:1px solid var(--border); color:var(--muted);
+  font-family:var(--mono); font-size:13px; line-height:1;
+}
+#panel .close:hover{ border-color:var(--magenta); color:var(--magenta-300); }
+#panel h2{ font-size:1.55rem; font-weight:700; letter-spacing:-.01em; margin:12px 0 14px; }
+#panel .body{ font-size:.95rem; color:#C6B9CF; }
+#panel .meta{ display:flex; flex-wrap:wrap; gap:6px; margin:20px 0 26px; }
+#panel .meta span{
+  font-family:var(--mono); font-size:9.5px; letter-spacing:.08em;
+  color:var(--teal-300); border:1px solid rgba(18,161,154,.3);
+  border-radius:999px; padding:3px 10px;
+}
+#panel .detail{
+  margin-top:26px; padding-top:20px; border-top:1px solid var(--border);
+  font-size:.85rem; color:#9B8BA6;
+}
+#panel .detail li{ margin:0 0 7px 16px; }
+
+/* Tiny reward message for curious visitors. */
+#reward{
+  position:fixed; left:50%; top:22px; z-index:130;
+  max-width:min(520px, calc(100vw - 40px)); padding:11px 16px;
+  transform:translate(-50%,-160%); opacity:0;
+  border:1px solid var(--teal); border-radius:999px;
+  background:rgba(16,22,24,.94); backdrop-filter:blur(12px);
+  color:var(--text); font-family:var(--mono); font-size:10px;
+  letter-spacing:.08em; text-align:center;
+  transition:transform .35s cubic-bezier(.22,.9,.28,1), opacity .25s;
+}
+#reward.on{ transform:translate(-50%,0); opacity:1; }
+
+/* Loader */
+#loader{
+  position:fixed; inset:0; z-index:200; display:grid; place-items:center;
+  background:var(--bg); transition:opacity .5s; text-align:center;
+}
+#loader.gone{ opacity:0; pointer-events:none; }
+#loader .lbl{
+  font-family:var(--mono); font-size:10px; letter-spacing:.28em;
+  text-transform:uppercase; color:var(--teal-300); margin-bottom:16px;
+}
+#loader .bar{ width:200px; height:2px; background:var(--border); overflow:hidden; margin:0 auto; }
+#loader .bar i{
+  display:block; width:38%; height:100%;
+  background:linear-gradient(90deg, var(--grape), var(--magenta), var(--teal));
+  animation:sweep 1.15s ease-in-out infinite;
+}
+@keyframes sweep{ 0%{ transform:translateX(-100%);} 100%{ transform:translateX(360%);} }
+#loader .note{ margin-top:18px; font-family:var(--mono); font-size:9px; letter-spacing:.1em; color:var(--muted); }
+
+/* Shown if the scene cannot keep up, or three.js fails to load. */
+#perf{
+  position:fixed; left:50%; bottom:22px; transform:translateX(-50%) translateY(140%);
+  z-index:120; display:flex; align-items:center; gap:14px; flex-wrap:wrap;
+  max-width:calc(100vw - 40px); padding:13px 18px; border-radius:10px;
+  background:rgba(34,26,46,.97); border:1px solid var(--warn);
+  font-family:var(--mono); font-size:10.5px; letter-spacing:.06em; color:#EBDFC6;
+  transition:transform .4s cubic-bezier(.22,.9,.28,1);
+}
+#perf.on{ transform:translateX(-50%); }
+#perf button{
+  font:inherit; letter-spacing:.12em; text-transform:uppercase; cursor:pointer;
+  padding:7px 13px; border-radius:6px; border:1px solid var(--warn);
+  background:var(--warn); color:#3A2703; font-weight:600;
+}
+#perf .dismiss{ background:none; color:var(--muted); border-color:var(--border); font-weight:400; }
+@media (prefers-reduced-motion: reduce){
+  *{ animation-duration:.01ms !important; transition-duration:.01ms !important; }
+}
+</style>
+</head>
+<body>
+
+<!-- ===================== THE SWITCH ===================== -->
+<button id="modeSwitch" type="button" aria-live="polite">
+  <span class="dot"></span><span class="label">Lite site</span>
+  <span class="sub">no 3D</span>
+</button>
+
+<!-- ===================== LITE SITE ===================== -->
+<main id="lite">
+  <div class="lite-banner" id="liteBanner" hidden>
+    <div class="wrap">
+      <span>Serving the lite site: <b id="liteReason">your choice</b>. No 3D assets loaded.</span>
+      <button type="button" id="liteToFull">Load the full 3D studio</button>
+    </div>
+  </div>
+
+  <header class="lite-head"><div class="wrap">
+    <div class="wordmark">
+      <span class="glyph">S</span>
+      <span class="txt">SmartAss AI Solutions</span>
+    </div>
+    <p class="kicker" id="liteKicker"></p>
+    <h1 id="liteH1"></h1>
+    <p class="pitch" id="litePitch"></p>
+    <div class="actions">
+      <a class="btn primary" id="liteMail" href="#">Start a project</a>
+      <button class="btn" type="button" id="liteFull2" hidden>Open the 3D studio</button>
+    </div>
+  </div></header>
+
+  <section class="lite-sec"><div class="wrap">
+    <p class="kicker">// the_work</p>
+    <h2>Things that are running right now</h2>
+    <div class="cards" id="liteCards"></div>
+  </div></section>
+
+  <section class="lite-sec"><div class="wrap">
+    <p class="kicker">// services</p>
+    <h2>What SmartAss AI Solutions does</h2>
+    <div class="svc" id="liteSvc"></div>
+  </div></section>
+
+  <section class="lite-sec"><div class="wrap">
+    <p class="kicker">// capabilities</p>
+    <h2>Tools on the bench</h2>
+    <div class="chips" id="liteChips"></div>
+  </div></section>
+
+  <section class="lite-sec contact"><div class="wrap">
+    <p class="kicker">// contact</p>
+    <h2>Say what you need built</h2>
+    <p style="color:#B6A9C1; margin-bottom:18px; max-width:52ch;" id="liteContact"></p>
+    <a id="liteEmail" href="#"></a>
+  </div></section>
+
+  <footer class="lite-foot"><div class="wrap">
+    <span id="liteFoot"></span>
+  </div></footer>
+</main>
+
+<!-- ===================== FULL 3D SITE ===================== -->
+<div id="full">
+  <div id="scene"></div>
+
+  <div id="hudTop">
+    <span class="glyph">S</span>
+    <span class="lines">
+      <span class="l1" id="hudName"></span><br>
+      <span class="l2" id="hudRole"></span><br>
+      <span class="l3"><i>●</i> BOOKING PROJECTS · CLICK AROUND, SOME THINGS CLICK BACK</span>
+    </span>
+  </div>
+
+  <button id="sndBtn" type="button" aria-live="polite">
+    <span class="dot"></span><span class="label">Sound on</span>
+  </button>
+
+  <div id="found" hidden aria-live="polite">
+    <span>◈ SECRETS</span><span class="n">0/8</span>
+  </div>
+
+  <div id="hint">
+    <b>DRAG</b> orbit &nbsp; <b>SCROLL</b> zoom<br>
+    <b>CLICK</b> an object to open it &nbsp; <b>ESC</b> to close
+  </div>
+
+  <nav id="index" aria-label="Scene objects">
+    <div class="ttl">◈ Objects</div>
+    <div id="indexList"></div>
+    <div class="ttl" style="margin-top:10px">◈ Controls</div>
+    <div id="toyList"></div>
+  </nav>
+
+  <div id="tip"></div>
+
+  <aside id="panel" aria-hidden="true" inert>
+    <button class="close" id="panelClose" type="button" aria-label="Close panel">&#10005;</button>
+    <p class="kicker" id="pKicker"></p>
+    <h2 id="pTitle"></h2>
+    <div class="body" id="pBody"></div>
+    <div class="meta" id="pMeta"></div>
+    <a class="btn primary" id="pCta" href="#">Open</a>
+    <div class="detail" id="pDetail"></div>
+  </aside>
+
+  <div id="loader">
+    <div>
+      <div class="lbl">Warming the tubes</div>
+      <div class="bar"><i></i></div>
+      <div class="note" id="loaderNote">Loading the 3D studio</div>
+    </div>
+  </div>
+
+  <div id="reward" role="status" aria-live="polite"></div>
+
+  <div id="perf">
+    <span id="perfMsg">This device is struggling with the 3D scene.</span>
+    <button type="button" id="perfGo">Switch to lite site</button>
+    <button type="button" class="dismiss" id="perfNo">Stay here</button>
+  </div>
+</div>
+
+<script>
+/* ==========================================================================
+   1. CONTENT. Single source for both modes.
+   ========================================================================== */
+const CONTENT = {
+  brand:{
+    name:'SmartAss AI Solutions',
+    person:'Sean McCabe',
+    role:'Designer and creative technologist',
+    kicker:'// smccabe-marketing.com',
+    h1:['Smart systems.', 'Built by a smartass.'],
+    pitch:'I design the AI workflows, interfaces, and self-hosted infrastructure that small teams actually ship. Everything on this site runs on one server I maintain myself.',
+    contact:'Tell me what is slow, manual, or ugly. I will tell you straight whether AI fixes it, and what it costs to build.',
+    email:'seanmccabedesign@gmail.com'
+  },
+
+  /* Each entry is one object in the 3D room and one card on the lite page. */
+  rooms:[
+    {
+      id:'labs', obj:'CRT console', label:'Labs',
+      kicker:'// experiment_01', title:'Creative Laboratory',
+      body:'A live workspace for generative UI, self-hosted services, and AI-assisted search. Experiments ship here first, then graduate into client work.',
+      meta:['Three.js','WebGPU','CLIP'],
+      /* TODO confirm host before launch. Labs currently deploys under the main domain. */
+      href:'https://smccabe-marketing.com/labs', cta:'Enter the labs',
+      detail:['Semantic image search over the media archive using CLIP ViT-B/32.','In-browser language models via WebGPU, zero server inference.','Generative UI sketches that become production components.']
+    },
+    {
+      id:'media', obj:'Tape deck', label:'Archive',
+      kicker:'// experiment_02', title:'Media Archive',
+      body:'A self-hosted photo and video library running on a single VPS. Smart search, facial recognition, and mobile backup, with no third party holding the originals.',
+      meta:['Immich','Docker','Postgres'],
+      href:'https://media.smccabe-marketing.com', cta:'View the archive',
+      detail:['Caddy v2 terminates TLS and handles automatic certificates.','pgvecto.rs stores the embeddings for vector search.','Originals stay on hardware I control.']
+    },
+    {
+      id:'synth', obj:'Synth panel', label:'Synth',
+      kicker:'// experiment_03', title:'Mr. Synthesizer',
+      body:'A polyphonic synthesizer built in the browser. Oscillators, filters, LFO routing, arpeggiator, reverb, and a full keyboard. No libraries, no Web MIDI, pure Web Audio.',
+      meta:['Web Audio API','Zero deps'],
+      href:'https://synth.smccabe-marketing.com', cta:'Play the synth',
+      detail:['Every voice is allocated and stolen by hand.','Effects run as a live graph, not a preset chain.','Built to prove the browser is a real instrument.']
+    },
+    {
+      id:'infra', obj:'Server rack', label:'Infra',
+      kicker:'// infrastructure', title:'The Whole Stack',
+      body:'One VPS, containerised, behind Caddy. Every experiment on this site is a service on that box. Nothing here depends on a platform that can raise its price next quarter.',
+      meta:['Docker Compose','Caddy v2','Prometheus'],
+      href:'', cta:'Metrics coming soon', soon:true,
+      detail:['Prometheus and Grafana expose container health, CPU, memory, and request rates.','Deploys run from GitHub Actions over SSH.','Cost stays flat as traffic grows.']
+    },
+    {
+      id:'services', obj:'Drafting table', label:'Services',
+      kicker:'// services', title:'Work With Me',
+      body:'Four things, done properly. I take the work from the first sketch to the running server, and I hand over something you can maintain without me.',
+      meta:['Fixed scope','Plain language'],
+      href:'mailto:seanmccabedesign@gmail.com', cta:'Start a project',
+      detail:['AI workflow design. Find the manual step, automate it, measure it.','Creative direction. Brand, interface, and motion that look engineered.','Web builds. React, Three.js, and plain HTML when plain HTML wins.','Self-hosting. Move off rented platforms onto infrastructure you own.']
+    },
+    {
+      id:'contact', obj:'Neon sign', label:'Contact',
+      kicker:'// contact', title:'SmartAss AI Solutions',
+      body:'Tell me what is slow, manual, or ugly. I will tell you straight whether AI fixes it, and what it costs to build. No discovery-phase theatre.',
+      meta:['Direct reply','No sales funnel'],
+      href:'mailto:seanmccabedesign@gmail.com', cta:'seanmccabedesign@gmail.com',
+      detail:['Based in the United States. Works remote.','Small teams and solo founders preferred.','Happy to say no if AI is the wrong answer.']
+    }
+  ],
+
+  services:[
+    { n:'01', h:'AI workflow design', p:'Find the manual step, automate it, and prove it saved time.' },
+    { n:'02', h:'Creative direction',  p:'Brand, interface, and motion that read as engineered, not decorated.' },
+    { n:'03', h:'Web builds',          p:'React, Three.js, and plain HTML when plain HTML is the right call.' },
+    { n:'04', h:'Self-hosting',        p:'Move off rented platforms onto infrastructure you actually own.' }
+  ],
+
+  chips:['Creative Direction','Visual Design','Image Generation','Video Production','Three.js / WebGL','React','Node.js','Docker','Caddy','Postgres','AI Workflows','Self-hosting']
+};
+
+/* ==========================================================================
+   2. CAPABILITY DETECTION AND MODE ROUTING
+   ========================================================================== */
+const LS_KEY = 'smartass.mode';
+
+function hasWebGL(){
+  try{
+    const c = document.createElement('canvas');
+    return !!(window.WebGLRenderingContext && (c.getContext('webgl2') || c.getContext('webgl')));
+  }catch(e){ return false; }
+}
+
+/* Returns a human-readable reason to prefer lite, or null. */
+function liteReason(){
+  const c = navigator.connection || {};
+  if (!hasWebGL())                                    return 'no WebGL on this browser';
+  if (c.saveData)                                     return 'data saver is on';
+  if (/^(slow-)?2g$/.test(c.effectiveType || ''))     return 'slow connection';
+  if (navigator.deviceMemory && navigator.deviceMemory <= 2)             return 'low memory device';
+  if (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 2) return 'low power CPU';
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches)            return 'reduced motion preference';
+  if (innerWidth < 720)                                                  return 'small screen';
+  if (matchMedia('(pointer: coarse)').matches && innerWidth < 1100)      return 'touch screen';
+  return null;
+}
+
+const detected = liteReason();
+const canDo3D  = hasWebGL();
+
+function decideMode(){
+  const q = new URLSearchParams(location.search).get('view');
+  if (q === 'lite' || q === 'full') return q === 'full' && !canDo3D ? 'lite' : q;
+  let saved = null;
+  try{ saved = localStorage.getItem(LS_KEY); }catch(e){}
+  if (saved === 'lite' || saved === 'full') return saved === 'full' && !canDo3D ? 'lite' : saved;
+  return detected ? 'lite' : 'full';
+}
+
+let mode = decideMode();
+let sceneStarted = false;
+
+/* Bridge out of the startScene() closure so mode changes can silence the room.
+   The scene owns a setInterval (lab mix) and detached <video> elements; neither
+   is governed by the render loop, so leaving full mode must stop them explicitly
+   or the lite page keeps making noise with no visible control to stop it. */
+let sceneAudio = null;
+
+const $ = id => document.getElementById(id);
+
+function setMode(next, remember){
+  mode = next;
+  document.body.classList.toggle('mode-lite', next === 'lite');
+  document.body.classList.toggle('mode-full', next === 'full');
+  if (remember){ try{ localStorage.setItem(LS_KEY, next); }catch(e){} }
+
+  const sw = $('modeSwitch');
+  sw.querySelector('.label').textContent = next === 'full' ? 'Lite site' : '3D studio';
+  sw.querySelector('.sub').textContent   = next === 'full' ? 'no 3D' : 'needs WebGL';
+  sw.hidden = next === 'lite' && !canDo3D;   /* do not offer 3D where it cannot run */
+
+  /* Lite mode is silent, always. */
+  if (next !== 'full') sceneAudio?.quiet();
+  else sceneAudio?.wake();
+
+  if (next === 'full' && !sceneStarted){ sceneStarted = true; startScene(); }
+}
+
+$('modeSwitch').addEventListener('click', () => setMode(mode === 'full' ? 'lite' : 'full', true));
+$('liteToFull').addEventListener('click', () => setMode('full', true));
+$('liteFull2').addEventListener('click',  () => setMode('full', true));
+
+/* ==========================================================================
+   3. RENDER THE LITE SITE
+   ========================================================================== */
+(function renderLite(){
+  const b = CONTENT.brand;
+  $('liteKicker').textContent = b.kicker;
+  $('liteH1').innerHTML  = b.h1[0] + '<br><span>' + b.h1[1] + '</span>';
+  $('litePitch').textContent = b.pitch;
+  $('liteContact').textContent = b.contact;
+  $('liteMail').href = 'mailto:' + b.email;
+  $('liteEmail').href = 'mailto:' + b.email;
+  $('liteEmail').textContent = b.email;
+  $('liteFoot').textContent = '© ' + new Date().getFullYear() + ' ' + b.name.toUpperCase() + ' · BUILT AND SELF-HOSTED BY ' + b.person.toUpperCase();
+
+  $('liteCards').innerHTML = CONTENT.rooms.map(r => {
+    const tag  = '<span class="obj">' + r.obj + '</span>';
+    const meta = r.meta.map(m => '<span>' + m + '</span>').join('');
+    const inner =
+      '<div class="top"><p class="kicker">' + r.kicker + '</p>' + tag + '</div>' +
+      '<h3>' + r.title + '</h3><p>' + r.body + '</p>' +
+      '<div class="meta">' + meta + '</div>' +
+      '<span class="go">' + r.cta + ' &rarr;</span>';
+    return r.soon
+      ? '<div class="card soon">' + inner + '</div>'
+      : '<a class="card" href="' + r.href + '">' + inner + '</a>';
+  }).join('');
+
+  $('liteSvc').innerHTML = CONTENT.services.map(s =>
+    '<div><p class="kicker">' + s.n + '</p><h4>' + s.h + '</h4><p>' + s.p + '</p></div>').join('');
+
+  $('liteChips').innerHTML = CONTENT.chips.map(c => '<span>' + c + '</span>').join('');
+
+  if (detected){
+    $('liteBanner').hidden = false;
+    $('liteReason').textContent = detected;
+  }
+  /* Only offer the 3D door where it can actually open. */
+  $('liteFull2').hidden = !canDo3D;
+  $('liteToFull').hidden = !canDo3D;
+})();
+
+/* Boot. */
+setMode(mode, false);
+
+/* ==========================================================================
+   4. THE 3D STUDIO. Loaded on demand, never on the lite path.
+   ========================================================================== */
+async function startScene(){
+  /* JetBrains Mono is a nice-to-have. Load it only for the heavy mode. */
+  const f = document.createElement('link');
+  f.rel = 'stylesheet';
+  f.href = 'https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap';
+  document.head.appendChild(f);
+
+  const b = CONTENT.brand;
+  $('hudName').textContent = b.name;
+  $('hudRole').textContent = b.person + ' · ' + b.role;
+
+  let THREE, OrbitControls, EffectComposer, RenderPass, UnrealBloomPass;
+  try{
+    THREE            = await import('three');
+    OrbitControls    = (await import('three/addons/controls/OrbitControls.js')).OrbitControls;
+    EffectComposer   = (await import('three/addons/postprocessing/EffectComposer.js')).EffectComposer;
+    RenderPass       = (await import('three/addons/postprocessing/RenderPass.js')).RenderPass;
+    UnrealBloomPass  = (await import('three/addons/postprocessing/UnrealBloomPass.js')).UnrealBloomPass;
+  }catch(err){
+    /* three.js is a CDN dependency: corporate firewalls, ad blockers and plain
+       offline machines all block it. Never strand the visitor on the loader
+       (it sits above every banner) — fall back to the page that has no
+       dependencies at all, and say why. Not persisted, so a later visit retries. */
+    $('loader').classList.add('gone');
+    sceneStarted = false;
+    setMode('lite', false);
+    $('liteBanner').hidden = false;
+    $('liteReason').textContent = 'the 3D library could not be reached';
+    return;
+  }
+
+  /* ---- palette in three-friendly form ----
+     Architecture tones are deliberately desaturated lab neutrals, but the
+     EMISSIVE accents are the real brand hexes from design-systems/smartass-ai.md.
+     Painted metal can be grey; the lights are the brand. */
+  const C = {
+    grape:0x8A2D9C, grape3:0xBE81D0, magenta:0xC42A8E, magenta3:0xE56FB0,
+    teal:0x12A19A, teal3:0x56C6BC, blush:0xE7A6AC, ink:0x172022,
+    bone:0xEDE6D5, warm:0xD59A52, wall:0x304446, floor:0x202D2F
+  };
+
+  /* ---- renderer ---- */
+  const host = $('scene');
+  const renderer = new THREE.WebGLRenderer({ antialias:true, powerPreference:'high-performance' });
+  let dpr = Math.min(devicePixelRatio, 2);
+  renderer.setPixelRatio(dpr);
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.12;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  host.appendChild(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x172326);
+  scene.fog = new THREE.FogExp2(0x1A292B, 0.010);
+
+  const HOME_POS = new THREE.Vector3(3.2, 2.25, 6.1);
+  const HOME_TGT = new THREE.Vector3(-0.5, 1.45, -2.3);
+
+  const cam = new THREE.PerspectiveCamera(50, innerWidth/innerHeight, 0.1, 60);
+  cam.position.copy(HOME_POS);
+
+  const controls = new OrbitControls(cam, renderer.domElement);
+  controls.target.copy(HOME_TGT);
+  controls.enableDamping = true; controls.dampingFactor = 0.075;
+  controls.minDistance = 1.2; controls.maxDistance = 11;
+  controls.maxPolarAngle = Math.PI * 0.495;   /* never go under the floor */
+  controls.enablePan = false;
+  controls.update();
+
+  const composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, cam));
+  const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.68, 0.5, 0.62);
+  composer.addPass(bloom);
+  let bloomOn = true;
+
+  /* ---- small helpers ---- */
+  const std  = o => new THREE.MeshStandardMaterial(o);
+  const emis = (hex, i=1) => std({ color:hex, emissive:new THREE.Color(hex), emissiveIntensity:i, roughness:.35 });
+  function mesh(geo, mat, p, r, parent){
+    const m = new THREE.Mesh(geo, mat);
+    if (p) m.position.set(p[0],p[1],p[2]);
+    if (r) m.rotation.set(r[0],r[1],r[2]);
+    m.castShadow = true; m.receiveShadow = true;
+    (parent || scene).add(m);
+    return m;
+  }
+  const box = (w,h,d) => new THREE.BoxGeometry(w,h,d);
+  const cyl = (rt,rb,h,s=20) => new THREE.CylinderGeometry(rt,rb,h,s);
+
+  /* Canvas-texture factory. Returns { tex, ctx, w, h }. */
+  function canvasTex(w, h){
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const ctx = c.getContext('2d');
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return { tex, ctx, w, h };
+  }
+
+  /* ---- room shell ---- */
+  const RW = 11, RD = 10, RH = 3.6;
+
+  /* Painted ops floor: deck panels, a center emblem ring, hazard striping at
+     the lab corner. A floor with markings anchors everything sitting on it. */
+  const floorTex = canvasTex(1024, 932);
+  (function paintFloor(){
+    const { ctx, w, h } = floorTex;
+    ctx.fillStyle = '#212E30'; ctx.fillRect(0,0,w,h);
+    /* deck panels with subtle tone variance */
+    const P = 128;
+    for(let y=0; y<h; y+=P) for(let x=0; x<w; x+=P){
+      const v = 30 + ((x*7+y*13) % 5);
+      ctx.fillStyle = `rgb(${v},${v+13},${v+15})`;
+      ctx.fillRect(x+2,y+2,P-4,P-4);
+    }
+    /* seam lines */
+    ctx.strokeStyle = 'rgba(10,16,17,.85)'; ctx.lineWidth = 3;
+    for(let y=0; y<=h; y+=P){ ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(w,y); ctx.stroke(); }
+    for(let x=0; x<=w; x+=P){ ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,h); ctx.stroke(); }
+    /* center emblem ring, brand teal + grape */
+    const cx = w*.5, cy = h*.62;
+    ctx.strokeStyle = 'rgba(18,161,154,.5)'; ctx.lineWidth = 10;
+    ctx.beginPath(); ctx.arc(cx,cy,150,0,Math.PI*2); ctx.stroke();
+    ctx.strokeStyle = 'rgba(138,45,156,.45)'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(cx,cy,122,0,Math.PI*2); ctx.stroke();
+    ctx.fillStyle = 'rgba(200,213,204,.5)';
+    ctx.font = 'bold 26px monospace'; ctx.textAlign = 'center';
+    ctx.fillText('SMARTASS OPS', cx, cy-160);
+    ctx.fillText('SECTOR 07', cx, cy+178);
+    /* hazard stripe band along the lab wall (right edge of the room, +x) */
+    ctx.save();
+    ctx.translate(w-58, 0);
+    ctx.fillStyle = '#0F1416'; ctx.fillRect(0,0,58,h);
+    for(let y=-60; y<h+60; y+=64){
+      ctx.fillStyle = 'rgba(245,165,36,.55)';
+      ctx.save(); ctx.translate(29,y); ctx.rotate(Math.PI/4);
+      ctx.fillRect(-46,-13,92,26); ctx.restore();
+    }
+    ctx.restore();
+    /* faint cable runs toward the console wall */
+    ctx.strokeStyle = 'rgba(140,118,87,.28)'; ctx.lineWidth = 7;
+    [[.22,.95,.30,.18],[.5,.95,.52,.14],[.78,.95,.72,.18]].forEach(([x1,y1,x2,y2])=>{
+      ctx.beginPath(); ctx.moveTo(w*x1,h*y1); ctx.lineTo(w*x2,h*y2); ctx.stroke();
+    });
+    floorTex.tex.needsUpdate = true;
+  })();
+  mesh(new THREE.PlaneGeometry(RW, RD),
+       std({ map:floorTex.tex, roughness:.78, metalness:.10 }),
+       [0,0,-1], [-Math.PI/2,0,0]).castShadow = false;
+  /* back wall */
+  mesh(new THREE.PlaneGeometry(RW, RH), std({ color:C.wall, roughness:.95 }), [0, RH/2, -RD/2 - 1]);
+  /* side walls */
+  mesh(new THREE.PlaneGeometry(RD, RH), std({ color:C.wall, roughness:.95 }), [-RW/2, RH/2, -1], [0, Math.PI/2, 0]);
+  mesh(new THREE.PlaneGeometry(RD, RH), std({ color:C.wall, roughness:.95 }), [ RW/2, RH/2, -1], [0,-Math.PI/2, 0]);
+  /* wainscot band, grape */
+  mesh(box(RW, .78, .06), std({ color:0x2E1F3A, roughness:.7 }), [0, .39, -RD/2 - .96]);
+  mesh(box(RW, .04, .09), std({ color:C.grape, roughness:.35, metalness:.5 }), [0, .80, -RD/2 - .95]);
+
+  /* Ceiling and laboratory architecture: enough reflected light and structure
+     that objects read as being in a designed room, not suspended in black. */
+  mesh(new THREE.PlaneGeometry(RW, RD), std({ color:0xD8D0BC, roughness:.92 }),
+       [0,RH,-1], [Math.PI/2,0,0]).castShadow = false;
+  for(let x=-4.2; x<=4.2; x+=2.1){
+    mesh(box(1.18,.035,.34), emis(0xE7F0DC,.30), [x,RH-.045,-1.5]);
+    mesh(box(1.18,.035,.34), emis(0xD9E8DF,.24), [x,RH-.045,-4.1]);
+  }
+  for(let x=-4.7; x<=4.7; x+=1.15)
+    mesh(box(.025,RH-.25,.055), std({ color:0x708083, roughness:.5, metalness:.65 }),
+         [x,(RH-.25)/2,-RD/2-.92]);
+  /* wall service cabinets, flanking the monitor wall (never covering it) */
+  mesh(box(1.35,.82,.18), std({ color:0xB9C4B8, roughness:.72 }), [-4.65,2.35,-RD/2-.83]);
+  mesh(box(1.30,.82,.18), std({ color:0xA8B8AE, roughness:.72 }), [4.55,2.35,-RD/2-.83]);
+  for(let i=0;i<4;i++){
+    mesh(box(.20,.09,.025), emis(i%3===0 ? C.warm : C.teal3, .45), [-5.12+i*.32,2.39,-RD/2-.71]);
+    mesh(box(.20,.09,.025), emis(i%2===0 ? C.teal3 : C.warm, .45), [ 4.10+i*.32,2.39,-RD/2-.71]);
+  }
+  /* overhead conduit and suspended cable trays */
+  mesh(cyl(.055,.055,RW-.8,16), std({ color:0x69777A, roughness:.36, metalness:.78 }),
+       [0,3.24,-4.72], [0,0,Math.PI/2]);
+  mesh(cyl(.045,.045,RD-1.0,16), std({ color:0x8C7657, roughness:.38, metalness:.72 }),
+       [-4.75,3.10,-1], [Math.PI/2,0,0]);
+
+  /* Third row of coves near the front so the orbit path is never in blackness,
+     plus real light sources up in the coves. Emissive boxes alone glow but do
+     not cast; these points do the actual room-filling. */
+  for(let x=-4.2; x<=4.2; x+=2.1)
+    mesh(box(1.18,.035,.34), emis(0xE7F0DC,.58), [x,RH-.045,1.4]);
+  const coveLights = [];
+  [[-2.6,-3.4],[2.6,-3.4],[-2.6,.9],[2.6,.9]].forEach(([x,z]) => {
+    const L = new THREE.PointLight(0xF2EDDC, 2.3, 7.5, 2);
+    L.position.set(x, RH-.28, z); scene.add(L); coveLights.push(L);
+  });
+
+  /* Pendant lamp hung over the main console run. */
+  const pendant = new THREE.Group(); pendant.position.set(-0.5, 0, -1.55); scene.add(pendant);
+  mesh(cyl(.012,.012,.85,8), std({ color:0x3A4446, roughness:.4, metalness:.7 }), [0,RH-.42,0], null, pendant);
+  mesh(new THREE.ConeGeometry(.27,.24,22,1,true), std({
+    color:0x33464A, side:THREE.DoubleSide, roughness:.35, metalness:.65,
+    emissive:new THREE.Color(0xF2E3C2), emissiveIntensity:.10 }), [0,RH-.90,0]  , null, pendant);
+  mesh(new THREE.SphereGeometry(.05,12,10), emis(0xFFE9BE,2.4), [0,RH-.97,0], null, pendant);
+  const pendantLight = new THREE.PointLight(0xFFE2AE, 5.0, 5.5, 2);
+  pendantLight.position.set(0, RH-1.05, 0); pendant.add(pendantLight);
+
+  /* Alarm beacon on the ceiling. Dark until someone finds the red button. */
+  const beacon = new THREE.Group(); beacon.position.set(1.9, RH-.16, -.4); scene.add(beacon);
+  mesh(cyl(.12,.15,.07,18), std({ color:0x37464A, roughness:.45, metalness:.6 }), [0,.0,0], null, beacon);
+  const beaconDomeM = std({ color:0x5A1013, roughness:.25, transparent:true, opacity:.85,
+                            emissive:new THREE.Color(0xD23B3F), emissiveIntensity:.05 });
+  mesh(new THREE.SphereGeometry(.11,18,14,0,Math.PI*2,0,Math.PI/2), beaconDomeM, [0,-.05,0], [Math.PI,0,0], beacon);
+  const beaconLight = new THREE.SpotLight(0xE03A3E, 0, 9, .7, .5, 1.2);
+  beaconLight.position.set(0,-.12,0);
+  beacon.add(beaconLight); beacon.add(beaconLight.target);
+  let beaconOn = 0;   /* seconds remaining */
+
+  /* ---- lighting ---- */
+  scene.add(new THREE.AmbientLight(0xAFC0B8, 0.92));
+  scene.add(new THREE.HemisphereLight(0xE7E2D3, 0x26383A, 0.88));
+  const key = new THREE.DirectionalLight(0xF1E6CE, 1.05);
+  key.position.set(-4, 6, 4); key.castShadow = true;
+  key.shadow.mapSize.set(1024,1024);
+  key.shadow.camera.left=-9; key.shadow.camera.right=9;
+  key.shadow.camera.top=9;   key.shadow.camera.bottom=-9;
+  scene.add(key);
+  const warmFill = new THREE.PointLight(C.warm, 10, 10, 2);
+  warmFill.position.set(1.6, 2.6, 0.6);
+  scene.add(warmFill);
+  const tealRim = new THREE.PointLight(C.teal, 9, 8, 2);
+  tealRim.position.set(-3.4, 1.8, -2.2);
+  scene.add(tealRim);
+
+  /* ---- hotspot registry ---- */
+  const HOTSPOTS = [];
+  const TOYS = [];
+  function toy(label, group, action){
+    group.userData.toyAction = action;
+    group.userData.toyLabel = label;
+    group.traverse(o => { o.userData.toyAction = action; o.userData.toyLabel = label; });
+    TOYS.push(group);
+    return group;
+  }
+  function hotspot(id, group, camPos, camTgt){
+    group.userData.hotspotId = id;
+    group.traverse(o => { o.userData.hotspotId = id; });
+    /* teal floor ring, fades in on hover */
+    const ringMat = new THREE.MeshBasicMaterial({
+      color:C.teal3, transparent:true, opacity:0, side:THREE.DoubleSide, depthWrite:false });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(.34,.40,44), ringMat);
+    ring.rotation.x = -Math.PI/2;
+    ring.position.set(group.position.x, .012, group.position.z);
+    scene.add(ring);
+    const rec = CONTENT.rooms.find(r => r.id === id);
+    HOTSPOTS.push({ id, group, ring:ringMat, rec,
+      camPos:new THREE.Vector3(...camPos), camTgt:new THREE.Vector3(...camTgt) });
+    return group;
+  }
+
+  /* ======================= DESK ======================= */
+  const deskTop = 0.80;
+  const desk = new THREE.Group(); desk.position.set(-0.5, 0, -2.1); scene.add(desk);
+  mesh(box(4.6,.09,1.25), std({ color:0x3B2A2E, roughness:.55 }), [0, deskTop, 0], null, desk);
+  mesh(box(4.6,.035,.07), std({ color:C.warm, roughness:.24, metalness:.85 }), [0, deskTop+.06, .62], null, desk);
+  [[-2.1,-.5],[2.1,-.5],[-2.1,.5],[2.1,.5]].forEach(([x,z]) =>
+    mesh(cyl(.035,.045,deskTop,14), std({ color:0x6B5540, roughness:.35, metalness:.7 }), [x, deskTop/2, z], null, desk));
+
+  /* ======================= 1. CRT CONSOLE  (labs) ======================= */
+  const crtScreen = canvasTex(256,192);
+  const crtMat = new THREE.MeshStandardMaterial({
+    map:crtScreen.tex, emissiveMap:crtScreen.tex,
+    emissive:new THREE.Color(0xFFFFFF), emissiveIntensity:.85, roughness:.42 });
+  const crt = new THREE.Group(); crt.position.set(-1.85, deskTop + .09, -2.15); scene.add(crt);
+  mesh(box(.86,.70,.62), std({ color:0x2A2233, roughness:.62, metalness:.18 }), [0,.35,0], null, crt);
+  mesh(box(.90,.06,.66), std({ color:C.grape, roughness:.4, metalness:.5 }), [0,.71,0], null, crt);
+  mesh(new THREE.PlaneGeometry(.66,.50), crtMat, [0,.37,.312], null, crt);
+  [-.28,-.16,-.04].forEach((x,i) => {
+    const k = mesh(cyl(.028,.028,.03,16), std({ color:C.warm, roughness:.24, metalness:.86 }), [x,.06,.315], [Math.PI/2,0,0], crt);
+    k.userData.knob = i;
+  });
+  mesh(box(.34,.09,.34), std({ color:0x2A2233, roughness:.62 }), [0,-.045,0], null, crt);
+  const crtLight = new THREE.PointLight(C.teal3, 3.2, 3.4, 2);
+  crtLight.position.set(0,.40,.6); crt.add(crtLight);
+  hotspot('labs', crt, [-1.20, 1.95, 0.60], [-1.85, 1.20, -2.10]);
+
+  /* ======================= 2. TAPE DECK  (media) ======================= */
+  const deck = new THREE.Group(); deck.position.set(2.55, 0, -2.35); scene.add(deck);
+  mesh(box(1.5,.86,.95), std({ color:0x2A2233, roughness:.66 }), [0,.43,0], null, deck);   /* cabinet */
+  mesh(box(1.56,.055,1.0), std({ color:C.grape, roughness:.42, metalness:.45 }), [0,.885,0], null, deck);
+  const face = mesh(box(1.34,.60,.05), std({ color:0x1B1622, roughness:.5, metalness:.3 }), [0,1.22,.30], [-.16,0,0], deck);
+  mesh(box(1.40,.66,.60), std({ color:0x2A2233, roughness:.62 }), [0,1.20,0], [-.16,0,0], deck);
+  const reels = [];
+  [-.33,.33].forEach((x,i) => {
+    const r = new THREE.Group(); r.position.set(x, 1.30, .335); r.rotation.x = -.16; face.parent.add(r);
+    /* tape pack: a dark wound spool */
+    mesh(cyl(.165,.165,.036,30), std({ color:0x241B18, roughness:.86 }), [0,0,0], [Math.PI/2,0,0], r);
+    /* flange: translucent-looking rim plate with three cut-out spokes */
+    mesh(new THREE.TorusGeometry(.185,.014,10,34), std({
+      color:0x8E7FA0, roughness:.32, metalness:.55 }), [0,0,.024], null, r);
+    for(let s=0; s<3; s++)
+      mesh(box(.30,.026,.008), std({ color:0x6E6178, roughness:.4, metalness:.45 }),
+           [0,0,.024], [0,0,s*Math.PI/3], r);
+    /* hub */
+    mesh(cyl(.042,.042,.055,16), std({ color:C.warm, metalness:.86, roughness:.22 }), [0,0,.03], [Math.PI/2,0,0], r);
+    /* one small teal index light per reel, so it still reads as powered */
+    mesh(new THREE.SphereGeometry(.013,10,8), emis(C.teal3,1.6), [0,-.205,.028], null, r);
+    reels.push(r);
+  });
+  /* VU meter, twelve segments */
+  const vu = [];
+  for(let i=0; i<12; i++){
+    const hex = i < 8 ? C.teal3 : (i < 10 ? C.blush : C.magenta3);
+    const m = emis(hex, 0);
+    mesh(box(.075,.032,.012), m, [-.42 + i*.077, 1.03, .335], [-.16,0,0], deck);
+    vu.push({ m, hex });
+  }
+  hotspot('media', deck, [3.40, 2.00, 0.40], [2.55, 1.25, -2.30]);
+
+  /* ======================= 3. SYNTH PANEL  (synth) ======================= */
+  const osc = canvasTex(256,128);
+  const oscMat = new THREE.MeshStandardMaterial({
+    map:osc.tex, emissiveMap:osc.tex, emissive:new THREE.Color(0xFFFFFF),
+    emissiveIntensity:1.0, roughness:.4 });
+  const synth = new THREE.Group(); synth.position.set(.62, deskTop + .09, -2.0); scene.add(synth);
+  mesh(box(1.55,.10,.72), std({ color:0x241D2E, roughness:.6 }), [0,.05,0], null, synth);
+  mesh(box(1.55,.60,.05), std({ color:0x1E1828, roughness:.55, metalness:.28 }), [0,.36,-.24], [-.34,0,0], synth);
+  mesh(new THREE.PlaneGeometry(.46,.24), oscMat, [-.46,.40,-.135], [-.34,0,0], synth);
+  /* patch jacks + knobs */
+  const cables = [];
+  for(let r=0; r<2; r++) for(let c=0; c<6; c++){
+    const x = .04 + c*.115, y = .50 - r*.155;
+    mesh(cyl(.021,.021,.018,12), std({ color:0x0E0B13, roughness:.7 }), [x, y, -.185], [-.34+Math.PI/2,0,0], synth);
+  }
+  for(let c=0; c<6; c++){
+    const k = mesh(cyl(.032,.030,.035,16),
+      std({ color:c%2 ? C.magenta : C.teal, roughness:.35, metalness:.3 }),
+      [.04 + c*.115, .22, -.24], [-.34+Math.PI/2,0,0], synth);
+    cables.push(k);
+  }
+  /* mini keyboard */
+  for(let i=0; i<14; i++)
+    mesh(box(.072,.028,.20), std({ color:i%7===2||i%7===6 ? 0x1B1622 : 0xE9E2EE, roughness:.5 }),
+      [-.52 + i*.078, .10, .18], null, synth);
+  const synthLight = new THREE.PointLight(C.magenta3, 2.6, 3.0, 2);
+  synthLight.position.set(-.3,.7,.3); synth.add(synthLight);
+  hotspot('synth', synth, [1.00, 1.90, 0.90], [.62, 1.15, -2.00]);
+
+  /* ======================= 4. SERVER RACK  (infra) ======================= */
+  const rack = new THREE.Group(); rack.position.set(-4.15, 0, -3.2); scene.add(rack);
+  mesh(box(.92,2.30,.72), std({ color:0x1B1622, roughness:.7, metalness:.25 }), [0,1.15,0], null, rack);
+  mesh(box(.96,.05,.76), std({ color:C.grape, roughness:.4, metalness:.5 }), [0,2.32,0], null, rack);
+  const leds = [];
+  for(let u=0; u<8; u++){
+    mesh(box(.80,.20,.03), std({ color:0x241D2E, roughness:.55, metalness:.35 }), [0,.32 + u*.25,.375], null, rack);
+    for(let i=0; i<4; i++){
+      const m = emis(i===3 ? C.magenta3 : C.teal3, .4);
+      mesh(box(.032,.032,.012), m, [-.28 + i*.075, .32 + u*.25, .392], null, rack);
+      leds.push({ m, off:Math.random()*10, rate:.6 + Math.random()*2.4 });
+    }
+    mesh(new THREE.PlaneGeometry(.30,.12), std({ color:0x0C0910, roughness:.9 }), [.22,.32 + u*.25,.393], null, rack);
+  }
+  const rackLight = new THREE.PointLight(C.teal, 4.5, 4.0, 2);
+  rackLight.position.set(0,1.3,.9); rack.add(rackLight);
+  hotspot('infra', rack, [-2.60, 2.10, -0.60], [-4.15, 1.30, -3.10]);
+
+  /* ======================= 5. DRAFTING TABLE  (services) ======================= */
+  const draft = new THREE.Group(); draft.position.set(-2.9, 0, .55); scene.add(draft);
+  const dTop = mesh(box(1.55,.06,1.05), std({ color:0xB9AFC6, roughness:.72 }), [0,.92,0], [.55,0,0], draft);
+  mesh(box(1.60,.05,.09), std({ color:C.warm, roughness:.25, metalness:.85 }), [0,.70,.47], null, draft);
+  [[-.66,-.40],[.66,-.40],[-.66,.40],[.66,.40]].forEach(([x,z]) =>
+    mesh(cyl(.03,.042,.80,12), std({ color:0x6B5540, roughness:.35, metalness:.7 }), [x,.40,z], null, draft));
+  /* blueprint lines drawn straight onto the surface */
+  const bp = canvasTex(256,180);
+  (function drawBlueprint(){
+    const { ctx, w, h } = bp;
+    ctx.fillStyle = '#C4BACF'; ctx.fillRect(0,0,w,h);
+    ctx.strokeStyle = 'rgba(138,45,156,.22)'; ctx.lineWidth = 1;
+    for(let x=0; x<w; x+=12){ ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,h); ctx.stroke(); }
+    for(let y=0; y<h; y+=12){ ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(w,y); ctx.stroke(); }
+    ctx.strokeStyle = '#8A2D9C'; ctx.lineWidth = 2;
+    ctx.strokeRect(30,30,120,80); ctx.strokeRect(160,52,66,58);
+    ctx.beginPath(); ctx.moveTo(30,132); ctx.lineTo(226,132); ctx.stroke();
+    ctx.strokeStyle = '#12A19A'; ctx.beginPath(); ctx.arc(90,70,26,0,Math.PI*2); ctx.stroke();
+    ctx.fillStyle = '#16131D'; ctx.font = '11px monospace';
+    ctx.fillText('SERVICES / 01-04', 30, 156);
+    bp.tex.needsUpdate = true;
+  })();
+  /* Parent the sheet to the board so it inherits the board's tilt instead of
+     hovering next to it. Local +Y is the board's face. */
+  mesh(new THREE.PlaneGeometry(1.40,.94),
+       new THREE.MeshStandardMaterial({ map:bp.tex, roughness:.85 }),
+       [0,.032,0], [-Math.PI/2,0,0], dTop);
+
+  /* Architect's floor lamp standing beside the board, shade angled over it. */
+  const lampArm = new THREE.Group(); lampArm.position.set(1.02,0,-.18); draft.add(lampArm);
+  mesh(cyl(.10,.13,.04,18), std({ color:0x6B5540, metalness:.75, roughness:.3 }), [0,.02,0], null, lampArm);
+  mesh(cyl(.019,.019,1.44,12), std({ color:0x6B5540, metalness:.75, roughness:.3 }), [0,.74,0], null, lampArm);
+  mesh(new THREE.ConeGeometry(.15,.20,20,1,true), std({
+    color:C.warm, side:THREE.DoubleSide, metalness:.62, roughness:.28,
+    emissive:new THREE.Color(C.warm), emissiveIntensity:.22 }),
+       [-.20,1.40,.10], [Math.PI*.9,0,-.42], lampArm);
+  const deskLamp = new THREE.PointLight(C.warm, 3.4, 3.2, 2);
+  deskLamp.position.set(-.24,1.28,.12); lampArm.add(deskLamp);
+  hotspot('services', draft, [-1.50, 2.00, 2.90], [-2.90, 1.00, 0.50]);
+
+  /* ======================= 6. NEON SIGN  (contact) ======================= */
+  const neon = canvasTex(512,168);
+  const neonMat = new THREE.MeshBasicMaterial({ map:neon.tex, transparent:true });
+  const sign = new THREE.Group(); sign.position.set(2.15, 2.35, -RD/2 - .93); scene.add(sign);
+  mesh(box(2.30,.86,.05), std({ color:0x150F1C, roughness:.85 }), [0,0,-.03], null, sign);
+  const signPlane = new THREE.Mesh(new THREE.PlaneGeometry(2.20,.72), neonMat);
+  signPlane.position.z = .012; sign.add(signPlane);
+  const neonLight = new THREE.PointLight(C.magenta, 7, 6.5, 2);
+  neonLight.position.set(0,0,.9); sign.add(neonLight);
+  const neonWash = new THREE.PointLight(C.grape3, 3.5, 4.5, 2);
+  neonWash.position.set(0,-.6,.35); sign.add(neonWash);
+  hotspot('contact', sign, [2.30, 2.50, -2.60], [2.15, 2.35, -RD/2 - .9]);
+
+  /* ======================= MONITOR WALL (control-room centerpiece) =======================
+     Six live feeds drawn into ONE canvas atlas: one texture upload per repaint
+     instead of six. Bezels are geometry; the glass is a single plane. */
+  const wallAtlas = canvasTex(1024, 512);
+  const wallMat = new THREE.MeshStandardMaterial({
+    map:wallAtlas.tex, emissiveMap:wallAtlas.tex,
+    emissive:new THREE.Color(0xFFFFFF), emissiveIntensity:.62, roughness:.35 });
+  const mwall = new THREE.Group(); mwall.position.set(-1.75, 2.22, -RD/2 - .88); scene.add(mwall);
+  mesh(box(3.62,1.92,.16), std({ color:0x232F32, roughness:.6, metalness:.35 }), [0,0,-.05], null, mwall);
+  mesh(new THREE.PlaneGeometry(3.42,1.71), wallMat, [0,0,.045], null, mwall);
+  /* bezel grid */
+  for(let i=0;i<=3;i++)
+    mesh(box(.05,1.84,.07), std({ color:0x161F21, roughness:.5, metalness:.4 }), [-1.71+i*1.14,0,.05], null, mwall);
+  for(let i=0;i<=2;i++)
+    mesh(box(3.52,.05,.07), std({ color:0x161F21, roughness:.5, metalness:.4 }), [0,-.88+i*.88,.05], null, mwall);
+  /* power pips under the bank */
+  for(let i=0;i<6;i++)
+    mesh(box(.03,.03,.02), emis(i===4 ? C.magenta3 : C.teal3, 1.4), [-1.42+i*.57,-1.02,.05], null, mwall);
+  const wallWash = new THREE.PointLight(0x6FD2C8, 4.5, 5.0, 2);
+  wallWash.position.set(0,-.2,1.3); mwall.add(wallWash);
+
+  const LOGS = ['deploy portfolio@vps ... ok','caddy: cert renewed','immich: 14,203 assets',
+    'clip index rebuilt 4m12s','gateway: 3 models warm','backup: nightly ok',
+    'synth: 0 deps, still true','uptime 99.98% (30d)','queue drained. nice.'];
+  let logOff = 0;
+  function paintWall(t){
+    const { ctx } = wallAtlas;
+    const CW = 341, CH = 256;
+    const cell = (cx,cy) => ctx.setTransform(1,0,0,1, cx*CW, cy*CH);
+    ctx.setTransform(1,0,0,1,0,0);
+    ctx.fillStyle = '#06110F'; ctx.fillRect(0,0,1024,512);
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+
+    /* r0: MAIN STATUS */
+    cell(0,0);
+    ctx.fillStyle = '#56C6BC'; ctx.font = 'bold 15px monospace';
+    ctx.fillText('SMARTASS OPS // MAIN', 16, 28);
+    ctx.font = '12px monospace';
+    const stats = [['GATEWAY','ONLINE','#56C6BC'],['ARCHIVE','ONLINE','#56C6BC'],
+      ['SYNTH','ONLINE','#56C6BC'],['BILLING','HUMAN','#E7A6AC'],
+      ['COFFEE', t%20<10 ? 'CRITICAL' : 'BREWING','#F5A524']];
+    stats.forEach(([k,v,c],i)=>{
+      ctx.fillStyle = 'rgba(200,213,204,.65)'; ctx.fillText(k, 16, 58+i*24);
+      ctx.fillStyle = c; ctx.fillText(v, 150, 58+i*24);
+      ctx.fillStyle = c; ctx.fillRect(130, 50+i*24, 8, 8);
+    });
+    ctx.fillStyle = Math.floor(t*2)%2 ? '#56C6BC' : 'transparent';
+    ctx.fillRect(16, 216, 9, 14);
+
+    /* r1: scope */
+    cell(1,0);
+    ctx.strokeStyle = 'rgba(86,198,188,.14)';
+    for(let x=0;x<CW;x+=28){ ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,CH); ctx.stroke(); }
+    for(let y=0;y<CH;y+=28){ ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(CW,y); ctx.stroke(); }
+    ctx.strokeStyle = '#56C6BC'; ctx.lineWidth = 2.2; ctx.beginPath();
+    for(let x=0;x<CW;x++){
+      const p = x/CW*Math.PI*5;
+      const y = CH/2 + Math.sin(p+t*2.6)*34*Math.sin(t*.5) + Math.sin(p*3.1+t*1.2)*16;
+      x?ctx.lineTo(x,y):ctx.moveTo(x,y);
+    }
+    ctx.stroke(); ctx.lineWidth = 1;
+
+    /* r2: world map pings */
+    cell(2,0);
+    ctx.fillStyle = 'rgba(86,198,188,.5)';
+    for(let y=30;y<CH-20;y+=13) for(let x=18;x<CW-16;x+=13){
+      const lat=(y-30)/(CH-50), lon=(x-18)/(CW-34);
+      const land = Math.sin(lon*9+1)*Math.cos(lat*7-1)+Math.sin(lon*4)*Math.cos(lat*3);
+      if(land > .35) ctx.fillRect(x,y,5,5);
+    }
+    for(let i=0;i<3;i++){
+      const px = 60+((i*127)%(CW-100)), py = 55+((i*83)%(CH-95));
+      const ph = (t*1.1+i*1.4)%2;
+      if(ph<1.4){
+        ctx.strokeStyle = `rgba(228,111,176,${1-ph/1.4})`;
+        ctx.beginPath(); ctx.arc(px,py,6+ph*22,0,Math.PI*2); ctx.stroke();
+      }
+      ctx.fillStyle = '#E56FB0'; ctx.fillRect(px-2,py-2,5,5);
+    }
+    ctx.fillStyle = '#56C6BC'; ctx.font = '11px monospace';
+    ctx.fillText('EDGE TRAFFIC', 16, 20);
+
+    /* r3: build log */
+    cell(0,1);
+    ctx.fillStyle = '#8ED0C6'; ctx.font = '11px monospace';
+    if(Math.floor(t*.8) !== paintWall.lastLog){ paintWall.lastLog = Math.floor(t*.8); logOff++; }
+    for(let i=0;i<9;i++){
+      const line = LOGS[(logOff+i)%LOGS.length];
+      ctx.fillStyle = i===8 ? '#F4EEF8' : `rgba(142,208,198,${.25+i*.09})`;
+      ctx.fillText('> '+line, 14, 34+i*24);
+    }
+
+    /* r4: queue bars */
+    cell(1,1);
+    ctx.fillStyle = '#E56FB0'; ctx.font = '11px monospace';
+    ctx.fillText('RENDER QUEUE', 16, 20);
+    for(let i=0;i<9;i++){
+      const hgt = (Math.sin(t*.9+i*1.7)*.5+.5)*150+18;
+      ctx.fillStyle = `rgba(196,42,142,${.45+.05*i})`;
+      ctx.fillRect(22+i*35, CH-24-hgt, 24, hgt);
+      ctx.fillStyle = '#E56FB0'; ctx.fillRect(22+i*35, CH-28-hgt, 24, 3);
+    }
+
+    /* r5: radar sweep */
+    cell(2,1);
+    const rcx=CW/2, rcy=CH/2, rr=105;
+    ctx.lineWidth = 2;
+    ctx.strokeStyle='rgba(86,198,188,.55)';
+    [rr,rr*.66,rr*.33].forEach(r=>{ ctx.beginPath(); ctx.arc(rcx,rcy,r,0,Math.PI*2); ctx.stroke(); });
+    ctx.beginPath(); ctx.moveTo(rcx-rr,rcy); ctx.lineTo(rcx+rr,rcy);
+    ctx.moveTo(rcx,rcy-rr); ctx.lineTo(rcx,rcy+rr); ctx.stroke();
+    const ang = t*1.4;
+    ctx.save(); ctx.translate(rcx,rcy); ctx.rotate(ang);
+    for(let i=0;i<20;i++){
+      ctx.strokeStyle = `rgba(86,198,188,${.9*(1-i/20)})`;
+      ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(Math.cos(-i*.05)*rr, Math.sin(-i*.05)*rr); ctx.stroke();
+    }
+    ctx.restore(); ctx.lineWidth = 1;
+    [[.4,1.2],[2.6,2.9],[4.4,1.9]].forEach(([ba,br])=>{
+      const d = ((ang-ba)%(Math.PI*2)+Math.PI*2)%(Math.PI*2);
+      const a = Math.max(0, 1-d/2.4);
+      ctx.fillStyle = `rgba(231,166,172,${a})`;
+      ctx.fillRect(rcx+Math.cos(ba)*br*32-2, rcy+Math.sin(ba)*br*32-2, 5, 5);
+    });
+    ctx.setTransform(1,0,0,1,0,0);
+    wallAtlas.tex.needsUpdate = true;
+  }
+
+  /* ======================= LAB BENCH + SPECIMEN TANK =======================
+     The laboratory half of "control center and/or laboratory". Lives against
+     the hazard-striped wall. The tank resident is clickable. */
+  const lab = new THREE.Group(); lab.position.set(4.55, 0, -2.1); lab.rotation.y = -Math.PI/2; scene.add(lab);
+  mesh(box(3.1,.08,.95), std({ color:0xCBD3C8, roughness:.5, metalness:.15 }), [0,.92,0], null, lab);
+  mesh(box(3.1,.86,.85), std({ color:0x3A4A4D, roughness:.6, metalness:.2 }), [0,.45,0], null, lab);
+  [[-1.2,0],[0,0],[1.2,0]].forEach(([x])=>
+    mesh(box(.9,.66,.02), std({ color:0x2A383B, roughness:.5 }), [x,.42,.435], null, lab));
+  /* reagent flasks: cone + neck, emissive brand liquids */
+  const flasks = [];
+  [[-1.25,C.teal3,.16],[-.92,C.magenta3,.13],[-.62,0x9AE66E,.11]].forEach(([x,col,r],i)=>{
+    const fl = new THREE.Group(); fl.position.set(x,.96,.12); lab.add(fl);
+    mesh(new THREE.ConeGeometry(r,.26,18), std({
+      color:0xDDEBE8, transparent:true, opacity:.28, roughness:.12, metalness:.05 }), [0,.13,0], null, fl);
+    const liq = mesh(new THREE.ConeGeometry(r*.82,.15,18), emis(col,1.1), [0,.085,0], null, fl);
+    mesh(cyl(.028,.028,.14,10), std({ color:0xDDEBE8, transparent:true, opacity:.28, roughness:.12 }), [0,.32,0], null, fl);
+    flasks.push({ liq:liq.material, off:i*2.1 });
+  });
+  /* burner ring under the middle flask */
+  mesh(new THREE.TorusGeometry(.07,.014,8,20), emis(0xF5A524,.8), [-.92,.945,.12], [Math.PI/2,0,0], lab);
+  /* specimen tank */
+  const tank = new THREE.Group(); tank.position.set(.75,.96,.02); lab.add(tank);
+  mesh(box(1.0,.72,.62), std({
+    color:0xBFE3DC, transparent:true, opacity:.16, roughness:.06, metalness:.02,
+    side:THREE.DoubleSide }), [0,.36,0], null, tank).castShadow = false;
+  mesh(box(1.06,.06,.68), std({ color:0x2C3A3D, roughness:.5, metalness:.4 }), [0,.75,0], null, tank);
+  mesh(box(1.06,.05,.68), std({ color:0x2C3A3D, roughness:.5, metalness:.4 }), [0,-.02,0], null, tank);
+  /* corner posts so the glass volume reads */
+  [[-.5,-.30],[.5,-.30],[-.5,.30],[.5,.30]].forEach(([px,pz]) =>
+    mesh(box(.03,.72,.03), std({ color:0x3C4A4D, roughness:.45, metalness:.5 }), [px,.36,pz], null, tank));
+  /* the resident: ENGRAM-7 */
+  const blobM = std({ color:C.magenta3, roughness:.3,
+    emissive:new THREE.Color(C.magenta), emissiveIntensity:.45 });
+  const blob = mesh(new THREE.IcosahedronGeometry(.15,1), blobM, [0,.34,0], null, tank);
+  mesh(new THREE.SphereGeometry(.045,10,8), std({ color:0x172022, roughness:.3 }), [.09,.38,.09], null, tank);
+  /* tank bubbles */
+  const bubbleN = 26;
+  const bubbleGeo = new THREE.BufferGeometry();
+  const bubblePos = new Float32Array(bubbleN*3);
+  for(let i=0;i<bubbleN;i++){
+    bubblePos[i*3] = (Math.random()-.5)*.8;
+    bubblePos[i*3+1] = Math.random()*.6+.05;
+    bubblePos[i*3+2] = (Math.random()-.5)*.45;
+  }
+  bubbleGeo.setAttribute('position', new THREE.BufferAttribute(bubblePos,3));
+  const bubbles = new THREE.Points(bubbleGeo, new THREE.PointsMaterial({
+    color:0xBFE9E2, size:.02, transparent:true, opacity:.65, depthWrite:false }));
+  tank.add(bubbles);
+  const tankGlow = new THREE.PointLight(C.magenta3, 1.5, 2.6, 2);
+  tankGlow.position.set(.75,1.4,.5); lab.add(tankGlow);
+  let blobExcited = 0;
+  toy('Specimen ENGRAM-7 · do not tap glass', tank, 'tank');
+  /* hazard sign above the bench */
+  const hz = canvasTex(128,128);
+  (function(){ const {ctx}=hz;
+    ctx.fillStyle='#F5A524'; ctx.beginPath();
+    ctx.moveTo(64,8); ctx.lineTo(122,116); ctx.lineTo(6,116); ctx.closePath(); ctx.fill();
+    ctx.fillStyle='#16131D'; ctx.font='bold 64px monospace'; ctx.textAlign='center';
+    ctx.fillText('!',64,102); hz.tex.needsUpdate=true; })();
+  mesh(new THREE.PlaneGeometry(.5,.5), new THREE.MeshBasicMaterial({ map:hz.tex, transparent:true }),
+       [0,2.15,-.40], [0,0,0], lab);
+
+  /* ======================= CONSOLE GADGETS (the dopamine section) =======================
+     Everything here is a toy: click sound + reaction + reward toast. */
+
+  /* Labeled fascia along the desk front so the desk reads console, not furniture. */
+  const fasc = canvasTex(1024,64);
+  (function(){
+    const { ctx, w, h } = fasc;
+    ctx.fillStyle = '#1B2527'; ctx.fillRect(0,0,w,h);
+    const labels = ['PWR','AUX','COMMS','TELEM','ENV','SEQ','LAB','SYS'];
+    labels.forEach((L,i)=>{
+      const x = 20+i*126;
+      ctx.strokeStyle = 'rgba(112,201,190,.35)'; ctx.strokeRect(x,10,108,44);
+      ctx.fillStyle = 'rgba(200,213,204,.75)'; ctx.font = 'bold 13px monospace';
+      ctx.fillText(L, x+10, 30);
+      for(let p=0;p<4;p++){
+        ctx.fillStyle = (i+p)%3 ? 'rgba(86,198,188,.9)' : 'rgba(245,165,36,.9)';
+        ctx.fillRect(x+10+p*22, 38, 12, 6);
+      }
+    });
+    fasc.tex.needsUpdate = true;
+  })();
+  mesh(box(4.6,.26,.06), std({ color:0x1B2527, roughness:.55, metalness:.3 }),
+       [0, .62, .60], [.42,0,0], desk);
+  mesh(new THREE.PlaneGeometry(4.5,.22),
+       new THREE.MeshStandardMaterial({ map:fasc.tex, emissiveMap:fasc.tex,
+         emissive:new THREE.Color(0xFFFFFF), emissiveIntensity:.35, roughness:.5 }),
+       [0, .625, .635], [.42,0,0], desk);
+
+  /* -- switch bank: three toggles that genuinely run the room lights -- */
+  const swBank = new THREE.Group(); swBank.position.set(-.90, .885, -1.72); scene.add(swBank);
+  mesh(box(.60,.05,.26), std({ color:0x223033, roughness:.5, metalness:.4 }), [0,.02,0], null, swBank);
+  const swLevers = [], swState = [true, true, true];
+  const SW_LABELS = ['Cove lighting','Neon sign','Desk + pendant'];
+  for(let i=0;i<3;i++){
+    const g = new THREE.Group(); g.position.set(-.19+i*.19, .045, 0); swBank.add(g);
+    mesh(cyl(.030,.034,.03,14), std({ color:0x121A1C, roughness:.5, metalness:.5 }), [0,0,0], null, g);
+    const lever = new THREE.Group(); g.add(lever);
+    mesh(box(.022,.11,.022), std({ color:0xC9D2C6, roughness:.35, metalness:.6 }), [0,.055,0], null, lever);
+    mesh(new THREE.SphereGeometry(.020,10,8), emis(C.teal3,.8), [0,.115,0], null, lever);
+    lever.rotation.x = -.55;
+    swLevers.push(lever);
+    toy(SW_LABELS[i]+' · switch', g, 'sw'+i);
+  }
+
+  /* -- THE BUTTON, under a safety cover -- */
+  const bigred = new THREE.Group(); bigred.position.set(-.02, .885, -1.70); scene.add(bigred);
+  mesh(cyl(.115,.13,.05,22), std({ color:0x8E2F33, roughness:.5, metalness:.3 }), [0,.02,0], null, bigred);
+  const redBtnM = std({ color:0xD23B3F, roughness:.3, emissive:new THREE.Color(0xD23B3F), emissiveIntensity:.25 });
+  const redBtn = mesh(new THREE.SphereGeometry(.07,18,12,0,Math.PI*2,0,Math.PI/2), redBtnM, [0,.045,0], null, bigred);
+  const cover = new THREE.Group(); cover.position.set(0,.045,-.105); bigred.add(cover);
+  mesh(new THREE.CylinderGeometry(.115,.115,.20,16,1,true,0,Math.PI), std({
+    color:0xF5C86A, transparent:true, opacity:.42, roughness:.18, metalness:.1,
+    emissive:new THREE.Color(0xF5A524), emissiveIntensity:.18,
+    side:THREE.DoubleSide }), [0,.055,.105], [0,Math.PI/2,Math.PI/2], cover);
+  let coverOpen = false, coverAnim = 0, redPressed = 0;
+  toy('Safety cover · surely nothing behind it', bigred, 'bigred');
+  /* stencil under the button */
+  const dnp = canvasTex(128,32);
+  (function(){ const {ctx}=dnp; ctx.fillStyle='rgba(0,0,0,0)'; ctx.clearRect(0,0,128,32);
+    ctx.fillStyle='#E8D9B0'; ctx.font='bold 15px monospace'; ctx.textAlign='center';
+    ctx.fillText('DO NOT',64,14); ctx.fillText('PRESS',64,29); dnp.tex.needsUpdate=true; })();
+  mesh(new THREE.PlaneGeometry(.20,.05), new THREE.MeshBasicMaterial({ map:dnp.tex, transparent:true }),
+       [0,.0035,.175], [-Math.PI/2,0,0], bigred);
+
+  /* -- rotary phone, left of the CRT -- */
+  const phone = new THREE.Group(); phone.position.set(-2.52, .885, -1.80); phone.rotation.y = .5; scene.add(phone);
+  mesh(box(.30,.10,.24), std({ color:0x1B2022, roughness:.35, metalness:.15 }), [0,.05,0], null, phone);
+  mesh(cyl(.085,.085,.015,22), std({ color:0x2A3234, roughness:.4, metalness:.3 }), [0,.105,.045], [-.35,0,0], phone);
+  for(let i=0;i<8;i++){
+    const a = i/8*Math.PI*1.5 - Math.PI*.25;
+    mesh(cyl(.012,.012,.01,8), std({ color:0x0E1213, roughness:.4 }),
+         [Math.cos(a)*.058, .112+Math.sin(-.35)*Math.sin(a)*.058, .045+Math.cos(-.35)*Math.sin(a)*.058*.35], [-.35,0,0], phone);
+  }
+  const handset = new THREE.Group(); handset.position.set(0,.13,-.075); phone.add(handset);
+  mesh(box(.26,.03,.05), std({ color:0x1B2022, roughness:.3 }), [0,.02,0], null, handset);
+  mesh(cyl(.036,.030,.05,12), std({ color:0x1B2022, roughness:.3 }), [-.115,.0,0], null, handset);
+  mesh(cyl(.036,.030,.05,12), std({ color:0x1B2022, roughness:.3 }), [.115,.0,0], null, handset);
+  let phoneRinging = false, phoneIdle = 0, handsetUp = 0;
+  toy('Direct line · answer it', phone, 'phone');
+
+  /* -- coffee mug, always within reach -- */
+  const mug = new THREE.Group(); mug.position.set(1.58, .885, -1.72); scene.add(mug);
+  mesh(cyl(.052,.046,.10,18), std({ color:C.grape, roughness:.4 }), [0,.05,0], null, mug);
+  mesh(cyl(.043,.043,.012,16), std({ color:0x2A1B10, roughness:.8 }), [0,.098,0], null, mug);
+  mesh(new THREE.TorusGeometry(.032,.010,8,16), std({ color:C.grape, roughness:.4 }), [.058,.05,0], [0,0,0], mug);
+  const steamN = 14;
+  const steamGeo = new THREE.BufferGeometry();
+  const steamPos = new Float32Array(steamN*3), steamAge = new Float32Array(steamN);
+  for(let i=0;i<steamN;i++){ steamPos[i*3]=0; steamPos[i*3+1]=-1; steamPos[i*3+2]=0; steamAge[i]=Math.random(); }
+  steamGeo.setAttribute('position', new THREE.BufferAttribute(steamPos,3));
+  const steamPts = new THREE.Points(steamGeo, new THREE.PointsMaterial({
+    color:0xEDE6D5, size:.028, transparent:true, opacity:.4, depthWrite:false }));
+  steamPts.position.set(0,.12,0); mug.add(steamPts);
+  let steamTime = 0, mugSips = 0;
+  toy('Coffee · load-bearing infrastructure', mug, 'mug');
+
+  /* -- wireless set on the tape cabinet: toggles the lab mix -- */
+  const radio = new THREE.Group(); radio.position.set(3.02, .915, -2.42); radio.rotation.y = -.28; scene.add(radio);
+  mesh(box(.42,.26,.16), std({ color:0x7A4A32, roughness:.5 }), [0,.13,0], null, radio);
+  const grille = canvasTex(64,48);
+  (function(){ const {ctx}=grille; ctx.fillStyle='#D8C9A8'; ctx.fillRect(0,0,64,48);
+    ctx.fillStyle='#5A3826';
+    for(let y=6;y<44;y+=8) for(let x=6;x<60;x+=8){ ctx.beginPath(); ctx.arc(x,y,2.4,0,Math.PI*2); ctx.fill(); }
+    grille.tex.needsUpdate=true; })();
+  mesh(new THREE.PlaneGeometry(.24,.17), new THREE.MeshStandardMaterial({ map:grille.tex, roughness:.7 }),
+       [-.06,.135,.082], null, radio);
+  [[-.0,.05],[.12,.05],[.12,.19]].forEach(([x,y],i)=>
+    mesh(cyl(.020,.020,.025,12), std({ color:0xE8D9B0, roughness:.35, metalness:.4 }),
+         [x+.06,y+.02,.085], [Math.PI/2,0,0], radio));
+  const radioLedM = emis(C.teal3, 0);
+  mesh(new THREE.SphereGeometry(.012,8,8), radioLedM, [.17,.225,.082], null, radio);
+  mesh(box(.20,.05,.008), emis(0xF2C173,.7), [.06,.20,.082], null, radio);   /* lit dial */
+  mesh(cyl(.005,.005,.34,8), std({ color:0x9AA6A8, roughness:.3, metalness:.8 }),
+       [.16,.42,-.03], [.35,0,-.3], radio);
+  let radioOn = false;
+  toy('Wireless set · lab mix', radio, 'radio');
+
+  /* ---- left wall dressing: propaganda poster + a clock that tells real time ---- */
+  const poster = canvasTex(256,340);
+  (function(){
+    const { ctx, w, h } = poster;
+    ctx.fillStyle = '#EDE6D5'; ctx.fillRect(0,0,w,h);
+    /* sunburst */
+    ctx.save(); ctx.translate(w/2, h*.62);
+    for(let i=0;i<18;i++){
+      ctx.fillStyle = i%2 ? 'rgba(138,45,156,.18)' : 'rgba(196,42,142,.12)';
+      ctx.rotate(Math.PI/9);
+      ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(300,-30); ctx.lineTo(300,30); ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+    ctx.fillStyle = '#16131D'; ctx.textAlign = 'center';
+    ctx.font = 'bold 34px monospace';
+    ctx.fillText('SHIP SMART.', w/2, 64);
+    ctx.fillText('SHIP SNARKY.', w/2, 104);
+    ctx.font = '13px monospace'; ctx.fillStyle = '#8A2D9C';
+    ctx.fillText('SMARTASS AI SOLUTIONS', w/2, 140);
+    /* donkey-ish glyph: two ears + head blob, deliberately naive */
+    ctx.fillStyle = '#8A2D9C';
+    ctx.beginPath(); ctx.ellipse(w/2, 230, 42, 34, 0, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(w/2-26, 182, 10, 30, -.3, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(w/2+26, 182, 10, 30, .3, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#E7A6AC';
+    ctx.beginPath(); ctx.ellipse(w/2, 244, 22, 14, 0, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#16131D';
+    [[-14,222],[14,222]].forEach(([dx,dy])=>{ ctx.beginPath(); ctx.arc(w/2+dx, dy, 4, 0, Math.PI*2); ctx.fill(); });
+    ctx.font = '11px monospace';
+    ctx.fillText('EST. RIGHT ABOUT NOW', w/2, 306);
+    poster.tex.needsUpdate = true;
+  })();
+  mesh(box(1.14,1.5,.04), std({ color:0x2C3A3D, roughness:.6 }), [-5.47, 1.9, -2.6], [0,Math.PI/2,0]);
+  mesh(new THREE.PlaneGeometry(1.02,1.36), std({ map:poster.tex, roughness:.85 }),
+       [-5.44, 1.9, -2.6], [0,Math.PI/2,0]);
+
+  const clockG = new THREE.Group(); clockG.position.set(-5.46, 2.35, .4); clockG.rotation.y = Math.PI/2; scene.add(clockG);
+  mesh(new THREE.TorusGeometry(.24,.028,10,30), std({ color:0x37464A, roughness:.4, metalness:.6 }), [0,0,0], null, clockG);
+  mesh(new THREE.CircleGeometry(.23,28), std({ color:0xEDE6D5, roughness:.8 }), [0,0,.005], null, clockG);
+  const hourHand = mesh(box(.02,.12,.008), std({ color:0x16131D }), [0,.05,.02], null, clockG);
+  const minHand  = mesh(box(.014,.17,.008), std({ color:0x16131D }), [0,.07,.025], null, clockG);
+  const secHand  = mesh(box(.006,.19,.008), std({ color:0xC42A8E }), [0,.08,.03], null, clockG);
+  hourHand.geometry.translate(0,.05,0); minHand.geometry.translate(0,.075,0); secHand.geometry.translate(0,.085,0);
+  hourHand.position.set(0,0,.02); minHand.position.set(0,0,.025); secHand.position.set(0,0,.03);
+
+  /* ======================= AUXILIARY LAB CONSOLE / EASTER EGG ======================= */
+  const alienFeed = canvasTex(320,220);
+  const alienMat = new THREE.MeshStandardMaterial({
+    map:alienFeed.tex, emissiveMap:alienFeed.tex,
+    emissive:new THREE.Color(0xFFFFFF), emissiveIntensity:.72, roughness:.42 });
+  const aux = new THREE.Group(); aux.position.set(3.85,0,.65); scene.add(aux);
+  mesh(box(1.45,1.12,.72), std({ color:0xC9D2C6, roughness:.68, metalness:.10 }), [0,.56,0], null, aux);
+  mesh(box(1.52,.07,.78), std({ color:0x6B7673, roughness:.36, metalness:.62 }), [0,1.14,0], null, aux);
+  mesh(new THREE.PlaneGeometry(.94,.62), alienMat, [0,.76,.371], null, aux);
+  mesh(box(1.04,.72,.04), std({ color:0x263436, roughness:.48, metalness:.32 }), [0,.76,.35], null, aux);
+  const toyButtons=[];
+  [[-.38,C.teal3,'alien'],[0,C.warm,'beep'],[.38,C.magenta3,'alarm']].forEach(([x,col,action]) => {
+    const g=new THREE.Group(); g.position.set(x,.20,.39); aux.add(g);
+    mesh(cyl(.075,.085,.055,20), std({ color:0x1B2527, roughness:.55, metalness:.45 }), [0,0,0], [Math.PI/2,0,0], g);
+    const cap=mesh(cyl(.052,.052,.035,20), emis(col,.75), [0,0,.045], [Math.PI/2,0,0], g);
+    toy(action==='alien' ? 'Unmarked broadcast button' : action==='beep' ? 'Diagnostic chirp' : 'Emergency mood lighting', g, action);
+    toyButtons.push(cap.material);
+  });
+  mesh(box(.72,.09,.06), std({ color:0x223033, roughness:.5 }), [0,.05,.39], null, aux);
+  const auxGlow = new THREE.PointLight(C.teal3, 1.9, 3.2, 2); auxGlow.position.set(0,.75,.8); aux.add(auxGlow);
+
+  /* ---- AUX TV: four channels. 0 no-signal, 1 test-card alien, 2+3 REAL
+     AI-generated footage (assets/alien-dance.mp4, assets/alien-dj.mp4),
+     streamed as VideoTextures. Assets load lazily on first tune-in; if the
+     assets folder is missing (single-file copy of this page), the test card
+     covers for them. ---- */
+  let tvChannel=0, alarmOn=false;
+  const vids = {};                      /* channel -> {v, tx, dead} */
+  const VID_SRC = { 2:'assets/alien-dance.mp4', 3:'assets/alien-dj.mp4' };
+  function tuneVideo(ch){
+    if (vids[ch]) return vids[ch];
+    const v = document.createElement('video');
+    v.src = VID_SRC[ch]; v.loop = true; v.playsInline = true; v.preload = 'auto';
+    const tx = new THREE.VideoTexture(v);
+    tx.colorSpace = THREE.SRGBColorSpace;
+    const rec = vids[ch] = { v, tx, dead:false };
+    v.addEventListener('error', () => {
+      rec.dead = true;
+      if (tvChannel === ch){ tvChannel = 1; applyChannel(); }
+      reward('BROADCAST SATELLITE MISSING · (assets folder not found, test card engaged)');
+    });
+    /* Credit the discovery only when a picture actually appears. Awarding it on
+       the click would brag about footage that may never load. */
+    v.addEventListener('playing', () => {
+      if (rec.announced) return;
+      rec.announced = true;
+      if (ch === 2){ markSecret('alien'); reward('CH 02 · genuine AI-generated alien choreography. you found the good stuff'); }
+      if (ch === 3){ markSecret('dj');    reward('CH 03 · the octopus DJ set. broadcast standards have been notified'); }
+    });
+    return rec;
+  }
+  function applyChannel(){
+    Object.values(vids).forEach(r => { if(!r.v.paused) r.v.pause(); });
+    if (tvChannel >= 2 && VID_SRC[tvChannel]){
+      const rec = tuneVideo(tvChannel);
+      if (!rec.dead){
+        alienMat.map = rec.tx; alienMat.emissiveMap = rec.tx;
+        alienMat.emissiveIntensity = .95;
+        rec.v.muted = sndMuted || tvChannel !== 2;   /* only the dance clip has audio */
+        rec.v.volume = .55;
+        /* If unmuted playback is refused (autoplay policy edge case), show the
+           picture muted rather than a dead screen. */
+        rec.v.play().catch(()=>{ rec.v.muted = true; rec.v.play().catch(()=>{}); });
+      }
+    } else {
+      alienMat.map = alienFeed.tex; alienMat.emissiveMap = alienFeed.tex;
+      alienMat.emissiveIntensity = .72;
+    }
+    alienMat.needsUpdate = true;
+  }
+  function paintAlienFeed(time){
+    if (tvChannel >= 2) return;                     /* video texture is live */
+    const {ctx,w,h}=alienFeed;
+    ctx.fillStyle='#071819'; ctx.fillRect(0,0,w,h);
+    ctx.fillStyle='#6FC8BE'; ctx.font='12px monospace';
+    ctx.fillText(tvChannel===1 ? 'XENO-CULTURAL BROADCAST' : 'AUX CHANNEL 07 / NO SIGNAL',14,20);
+    ctx.strokeStyle='rgba(112,201,190,.18)';
+    for(let y=30;y<h;y+=9){ ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(w,y); ctx.stroke(); }
+    if(tvChannel===1){
+      const cx=w/2, cy=118, bob=Math.sin(time*8)*5, sway=Math.sin(time*5)*.22;
+      ctx.save(); ctx.translate(cx,cy+bob); ctx.rotate(sway);
+      ctx.fillStyle='#8CD66E';
+      ctx.beginPath(); ctx.ellipse(0,-48,29,38,0,0,Math.PI*2); ctx.fill();
+      ctx.fillStyle='#091315';
+      ctx.beginPath(); ctx.ellipse(-11,-53,7,13,-.28,0,Math.PI*2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(11,-53,7,13,.28,0,Math.PI*2); ctx.fill();
+      ctx.strokeStyle='#8CD66E'; ctx.lineWidth=11; ctx.lineCap='round';
+      ctx.beginPath(); ctx.moveTo(0,-12); ctx.lineTo(0,42); ctx.stroke();
+      ctx.strokeStyle='#F08A9C'; ctx.lineWidth=8;
+      ctx.beginPath(); ctx.moveTo(-17,-14); ctx.lineTo(17,-14); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-14,12); ctx.lineTo(14,12); ctx.stroke();
+      ctx.strokeStyle='#8CD66E'; ctx.lineWidth=8;
+      const arm=Math.sin(time*7)*18;
+      ctx.beginPath(); ctx.moveTo(-4,-4); ctx.lineTo(-38,-18-arm*.25); ctx.lineTo(-18,-48+arm); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(4,-4); ctx.lineTo(38,-18+arm*.25); ctx.lineTo(18,-48-arm); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-4,40); ctx.lineTo(-18,78); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(4,40); ctx.lineTo(18,78); ctx.stroke();
+      ctx.restore();
+      ctx.fillStyle='#D59A52'; ctx.font='bold 12px monospace';
+      ctx.fillText('MACARENA PROTOCOL // UNAUTHORIZED',38,202);
+    } else {
+      for(let i=0;i<36;i++){
+        const x=(i*47 + Math.sin(time*3+i)*26)%w;
+        const y=(i*29)%h;
+        ctx.fillStyle=`rgba(112,201,190,${.05+(i%5)*.025})`;
+        ctx.fillRect(x,y,18,2);
+      }
+    }
+    alienFeed.tex.needsUpdate=true;
+  }
+
+  /* ==========================================================================
+     AUDIO KIT. Everything synthesized in WebAudio except the TV clip audio.
+     One master gain so the mute chip silences the whole room at once.
+     ========================================================================== */
+  let audioCtx=null, master=null, sndMuted=false, userGestured=false;
+  function ac(){
+    if(!audioCtx){
+      audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+      master = audioCtx.createGain();
+      master.gain.value = sndMuted ? 0 : 1;
+      master.connect(audioCtx.destination);
+    }
+    if(audioCtx.state === 'suspended') audioCtx.resume().catch(()=>{});
+    return audioCtx;
+  }
+  /* Browsers keep an AudioContext suspended until a real user gesture. While it
+     is suspended currentTime does not advance, so anything scheduled against it
+     (the idle phone ring, which fires on a timer, not a click) piles up and then
+     detonates all at once on the first click. Gate every sound on a gesture
+     having happened; unlock in the same gesture so the first click still sounds. */
+  const unlock = () => { userGestured = true; ac(); };
+  addEventListener('pointerdown', unlock, { capture:true });
+  addEventListener('keydown',     unlock, { capture:true });
+  function setMuted(m){
+    sndMuted = m;
+    if (master) master.gain.value = m ? 0 : 1;
+    Object.entries(vids).forEach(([ch,r]) => { r.v.muted = m || +ch !== 2; });
+    const sb=$('sndBtn');
+    if(sb){ sb.classList.toggle('muted', m); sb.querySelector('.label').textContent = m ? 'Sound off' : 'Sound on'; }
+  }
+  function tone(freq=440,dur=.08,type='sine',gain=.035,delay=0,sweepTo=0){
+    if(!userGestured) return;
+    try{
+      ac();
+      const o=audioCtx.createOscillator(), g=audioCtx.createGain();
+      o.type=type; o.frequency.value=freq; g.gain.value=0;
+      o.connect(g); g.connect(master);
+      const st=audioCtx.currentTime+delay;
+      if(sweepTo) o.frequency.exponentialRampToValueAtTime(Math.max(20,sweepTo), st+dur);
+      g.gain.setValueAtTime(0,st); g.gain.linearRampToValueAtTime(gain,st+.008); g.gain.exponentialRampToValueAtTime(.0001,st+dur);
+      o.start(st); o.stop(st+dur+.02);
+    }catch(e){}
+  }
+  let noiseBuf=null;
+  function noise(dur=.2,{hp=0,lp=0,gain=.03,delay=0}={}){
+    if(!userGestured) return;
+    try{
+      ac();
+      if(!noiseBuf){
+        noiseBuf = audioCtx.createBuffer(1, audioCtx.sampleRate, audioCtx.sampleRate);
+        const d = noiseBuf.getChannelData(0);
+        for(let i=0;i<d.length;i++) d[i]=Math.random()*2-1;
+      }
+      const src=audioCtx.createBufferSource(); src.buffer=noiseBuf; src.loop=true;
+      let node=src;
+      if(hp){ const f=audioCtx.createBiquadFilter(); f.type='highpass'; f.frequency.value=hp; node.connect(f); node=f; }
+      if(lp){ const f=audioCtx.createBiquadFilter(); f.type='lowpass'; f.frequency.value=lp; node.connect(f); node=f; }
+      const g=audioCtx.createGain(); g.gain.value=0; node.connect(g); g.connect(master);
+      const st=audioCtx.currentTime+delay;
+      g.gain.setValueAtTime(0,st); g.gain.linearRampToValueAtTime(gain,st+.015); g.gain.exponentialRampToValueAtTime(.0001,st+dur);
+      src.start(st); src.stop(st+dur+.05);
+    }catch(e){}
+  }
+  const clickSnd  = () => { tone(1900,.03,'square',.020); noise(.03,{hp:3000,gain:.012}); };
+  const thunkSnd  = () => { tone(140,.09,'sine',.05,0,70); noise(.06,{lp:500,gain:.02}); };
+  const klaxon    = () => { for(let i=0;i<3;i++){ tone(660,.42,'sawtooth',.030,i*.5,240); noise(.42,{lp:900,gain:.012,delay:i*.5}); } };
+  const slurp     = () => { noise(.28,{hp:900,lp:4200,gain:.028}); tone(300,.22,'sine',.012,.05,90); };
+  const gurgle    = () => { for(let i=0;i<5;i++) tone(160+Math.random()*220,.09,'sine',.026,i*.07,320+Math.random()*260); noise(.4,{lp:600,gain:.015}); };
+  const ringBurst = () => { for(let i=0;i<14;i++) tone(i%2?480:440,.035,'sine',.03,i*.042); };
+  const chime     = () => { [523,659,784].forEach((f,i)=>tone(f,.35,'triangle',.024,i*.06)); };
+  const fanfare   = () => { [392,523,659,784,1047].forEach((f,i)=>tone(f,.5,'triangle',.028,i*.11)); noise(.7,{hp:6000,gain:.012,delay:.4}); };
+
+  /* Lab mix: a tiny generative lo-fi loop. 8th notes at 92 BPM. */
+  const BASSLINE = [110,0,110,0,131,0,98,0, 110,0,110,131, 147,0,131,98];
+  let radioTimer=null, radioStep=0;
+  function radioTick(){
+    const s = radioStep++ % 16;
+    if(s%4===0) tone(88,.14,'sine',.055,0,42);                    /* kick */
+    if(s%4===2) noise(.05,{hp:6500,gain:.020});                   /* hat */
+    if(s%8===6) noise(.09,{hp:2200,lp:6000,gain:.016});           /* snare-ish */
+    const b = BASSLINE[s];
+    if(b) tone(b,.16,'square',.020);
+    if(s===0)  tone(440,.9,'triangle',.010);
+    if(s===8)  tone(392,.9,'triangle',.010);
+  }
+  function setRadio(on){
+    radioOn = on;
+    if(on && !radioTimer) radioTimer = setInterval(radioTick, 60000/92/2);
+    if(!on && radioTimer){ clearInterval(radioTimer); radioTimer=null; }
+  }
+  $('sndBtn').addEventListener('click', () => setMuted(!sndMuted));
+
+  /* Hand the mode router a way to silence everything the scene owns. */
+  sceneAudio = {
+    quiet(){
+      setRadio(false);
+      Object.values(vids).forEach(r => { try{ r.v.pause(); }catch(e){} });
+      if (audioCtx && audioCtx.state === 'running') audioCtx.suspend().catch(()=>{});
+    },
+    wake(){
+      if (tvChannel >= 2) applyChannel();   /* resume whatever channel was on */
+    }
+  };
+
+  function reward(msg){
+    const el=$('reward'); el.textContent=msg; el.classList.add('on');
+    clearTimeout(reward.timer); reward.timer=setTimeout(()=>el.classList.remove('on'),3600);
+  }
+
+  /* ==========================================================================
+     SECRETS. Eight discoverable things. Finding all of them earns confetti
+     and a pitch — the visitors who poke at everything are the ones I want.
+     ========================================================================== */
+  const SECRET_IDS = ['alien','dj','alarm','bigred','radio','tank','phone','mug'];
+  const found = new Set();
+  /* remember discoveries between visits */
+  try{ JSON.parse(localStorage.getItem('smartass.secrets')||'[]')
+        .filter(id => SECRET_IDS.includes(id)).forEach(id => found.add(id)); }catch(e){}
+  if (found.size){
+    const chip = $('found');
+    chip.hidden = false;
+    chip.querySelector('.n').textContent = found.size + '/' + SECRET_IDS.length;
+    if (found.size === SECRET_IDS.length) chip.classList.add('done');
+  }
+  function markSecret(id){
+    if(!SECRET_IDS.includes(id) || found.has(id)) return;
+    found.add(id);
+    try{ localStorage.setItem('smartass.secrets', JSON.stringify([...found])); }catch(e){}
+    const chip = $('found');
+    chip.hidden = false;
+    chip.querySelector('.n').textContent = found.size + '/' + SECRET_IDS.length;
+    if(found.size === SECRET_IDS.length){
+      chip.classList.add('done');
+      fanfare();
+      confettiLaunch(controls.target.clone().add(new THREE.Vector3(0,.6,0)));
+      setTimeout(()=>reward('ALL 8 SECRETS FOUND · this is the attention to detail you get when you hire me — ' + CONTENT.brand.email), 900);
+    } else {
+      chime();
+    }
+  }
+
+  /* confetti burst, brand colors */
+  const CONF_N = 240;
+  const confGeo = new THREE.BufferGeometry();
+  const confPos = new Float32Array(CONF_N*3), confVel = new Float32Array(CONF_N*3), confCol = new Float32Array(CONF_N*3);
+  const CONF_COLORS = [0x8A2D9C,0xC42A8E,0x12A19A,0xF5A524,0xE7A6AC];
+  for(let i=0;i<CONF_N;i++){
+    const c = new THREE.Color(CONF_COLORS[i%CONF_COLORS.length]);
+    confCol[i*3]=c.r; confCol[i*3+1]=c.g; confCol[i*3+2]=c.b;
+    confPos[i*3+1]=-99;
+  }
+  confGeo.setAttribute('position', new THREE.BufferAttribute(confPos,3));
+  confGeo.setAttribute('color',    new THREE.BufferAttribute(confCol,3));
+  const confMat = new THREE.PointsMaterial({ size:.045, vertexColors:true, transparent:true, opacity:1, depthWrite:false });
+  const confetti = new THREE.Points(confGeo, confMat);
+  confetti.frustumCulled = false; scene.add(confetti);
+  let confLife = 0;
+  function confettiLaunch(at){
+    for(let i=0;i<CONF_N;i++){
+      confPos[i*3]=at.x; confPos[i*3+1]=at.y; confPos[i*3+2]=at.z;
+      const a=Math.random()*Math.PI*2, up=Math.random()*2.6+1.6, r=Math.random()*1.4+.3;
+      confVel[i*3]=Math.cos(a)*r; confVel[i*3+1]=up; confVel[i*3+2]=Math.sin(a)*r;
+    }
+    confGeo.attributes.position.needsUpdate = true;
+    confLife = 3.0; confMat.opacity = 1;
+  }
+
+  /* ==========================================================================
+     TOY ACTIONS
+     ========================================================================== */
+  let lastInteract = 0, phoneAnswered = false;
+  function activateToy(action){
+    lastInteract = t;   /* t is the scene clock, declared before the loop */
+    if(action==='alien'){
+      tvChannel = (tvChannel+1) % 4;
+      if(tvChannel>=2 && vids[tvChannel]?.dead) tvChannel = (tvChannel===2 && !vids[3]?.dead) ? 3 : 0;
+      applyChannel();
+      clickSnd();
+      if(tvChannel===1){ [392,440,494,523].forEach((f,i)=>tone(f,.1,'triangle',.024,i*.09)); reward('CH 01 · TEST CARD · choreography rehearsal detected'); }
+      if(tvChannel>=2)  reward('TUNING CHANNEL 0' + tvChannel + ' · stand by');
+      if(tvChannel===0) reward('AUX FEED OFF · the aliens thank you for tuning in');
+    }else if(action==='beep'){
+      [740,920,680].forEach((f,i)=>tone(f,.07,'square',.024,i*.08));
+      reward('DIAGNOSTIC RESULT: curiosity circuits operating within amusing tolerances');
+    }else if(action==='alarm'){
+      alarmOn=!alarmOn;
+      markSecret('alarm');
+      [180,140,180].forEach((f,i)=>tone(f,.16,'sawtooth',.018,i*.13));
+      reward(alarmOn ? 'EMERGENCY MOOD LIGHTING ARMED · the lab disapproves of calm' : 'Emergency mood lighting returned to boring');
+    }else if(action.startsWith('sw')){
+      const i = +action[2];
+      swState[i] = !swState[i];
+      clickSnd(); setTimeout(thunkSnd, 40);
+      if(!swState[0] && !swState[1] && !swState[2])
+        reward('FULL DARK MODE · the LEDs run the show now. very moody. very you.');
+    }else if(action==='bigred'){
+      if(!coverOpen){
+        coverOpen = true;
+        tone(220,.4,'sawtooth',.02,0,90); clickSnd();
+        reward('SAFETY COVER OPEN · this is now a you problem');
+      } else {
+        redPressed = 1; beaconOn = 6; markSecret('bigred');
+        klaxon();
+        reward('WELL. YOU PRESSED IT. · klaxon budget for the quarter: spent');
+      }
+    }else if(action==='phone'){
+      phoneRinging = false; phoneAnswered = true; handsetUp = 1;
+      markSecret('phone');
+      [520,470,610,410,560].forEach((f,i)=>tone(f,.11,'sine',.030,.15+i*.13,f*.7));
+      reward('INCOMING: "my workflow is duct tape and prayers" · sounds like a client. opening the contact desk');
+      setTimeout(()=>{ open('contact'); handsetUp = 0; }, 2600);
+    }else if(action==='mug'){
+      steamTime = 3.2; mugSips++;
+      slurp(); markSecret('mug');
+      reward(mugSips===1 ? 'COFFEE ACQUIRED · productivity +12%, smugness +40%'
+           : mugSips<4  ? 'REFILL ' + mugSips + ' · the mug is load-bearing'
+                        : 'CUP ' + mugSips + ' · at this point the coffee is drinking me');
+    }else if(action==='radio'){
+      setRadio(!radioOn);
+      clickSnd(); markSecret('radio');
+      reward(radioOn ? 'LAB MIX ON · 100% locally generated beats, like everything else here' : 'Lab mix off · the silence is also self-hosted');
+    }else if(action==='tank'){
+      blobExcited = 2.6;
+      gurgle(); markSecret('tank');
+      reward('ENGRAM-7 ACKNOWLEDGES YOU · please do not teach it the macarena too');
+    }
+  }
+
+  /* ---- dust motes ---- */
+  const DUST = 260;
+  const dustGeo = new THREE.BufferGeometry();
+  const dPos = new Float32Array(DUST*3), dVel = new Float32Array(DUST*3);
+  for(let i=0; i<DUST; i++){
+    dPos[i*3]   = (Math.random()-.5)*10;
+    dPos[i*3+1] = Math.random()*3.3;
+    dPos[i*3+2] = (Math.random()-.5)*9 - 1;
+    dVel[i*3]   = (Math.random()-.5)*.0016;
+    dVel[i*3+1] = Math.random()*.0022 + .0004;
+    dVel[i*3+2] = (Math.random()-.5)*.0016;
+  }
+  dustGeo.setAttribute('position', new THREE.BufferAttribute(dPos,3));
+  scene.add(new THREE.Points(dustGeo, new THREE.PointsMaterial({
+    color:C.blush, size:.018, transparent:true, opacity:.34, depthWrite:false })));
+
+  /* ==========================================================================
+     Canvas texture painters
+     ========================================================================== */
+  const CRT_LINES = [
+    '> smartass.labs boot', '  clip.vit-b32 ..... ok', '  webgpu.probe ..... ok',
+    '  vector.index ..... ok', '', '> 4 experiments live', '> 1 vps, 0 platforms',
+    '', '> click to open labs' ];
+  function paintCRT(t){
+    const { ctx, w, h } = crtScreen;
+    ctx.fillStyle = '#05100F'; ctx.fillRect(0,0,w,h);
+    ctx.font = '11px monospace'; ctx.textBaseline = 'top';
+    const shown = Math.min(CRT_LINES.length, Math.floor(t*2.2) % (CRT_LINES.length + 5));
+    for(let i=0; i<shown; i++){
+      ctx.fillStyle = i === 0 ? '#56C6BC' : 'rgba(86,198,188,.72)';
+      ctx.fillText(CRT_LINES[i], 12, 14 + i*17);
+    }
+    if (Math.floor(t*2) % 2 === 0 && shown < CRT_LINES.length + 1){
+      ctx.fillStyle = '#56C6BC'; ctx.fillRect(12, 16 + shown*17, 7, 12);
+    }
+    ctx.fillStyle = 'rgba(0,0,0,.26)';
+    for(let y=0; y<h; y+=3) ctx.fillRect(0,y,w,1);
+    ctx.fillStyle = 'rgba(86,198,188,.05)';
+    ctx.fillRect(0, (t*46) % h, w, 14);
+    crtScreen.tex.needsUpdate = true;
+  }
+
+  function paintOsc(t){
+    const { ctx, w, h } = osc;
+    ctx.fillStyle = '#120A18'; ctx.fillRect(0,0,w,h);
+    ctx.strokeStyle = 'rgba(196,42,142,.16)'; ctx.lineWidth = 1;
+    for(let x=0; x<w; x+=26){ ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,h); ctx.stroke(); }
+    for(let y=0; y<h; y+=26){ ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(w,y); ctx.stroke(); }
+    ctx.strokeStyle = '#E56FB0'; ctx.lineWidth = 2.4; ctx.beginPath();
+    for(let x=0; x<w; x++){
+      const p = x/w*Math.PI*4;
+      const y = h/2 + Math.sin(p + t*3) * 26 * Math.sin(t*.7)
+                    + Math.sin(p*2.7 + t*1.6) * 12;
+      x ? ctx.lineTo(x,y) : ctx.moveTo(x,y);
+    }
+    ctx.stroke();
+    osc.tex.needsUpdate = true;
+  }
+
+  function paintNeon(t, level){
+    const { ctx, w, h } = neon;
+    ctx.clearRect(0,0,w,h);
+    const flick = level * (.9 + Math.sin(t*12.4)*.05 + (Math.random() < .02 ? -.5 : 0));
+    const a = Math.max(0, flick);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = 'bold 62px ' + (document.fonts && document.fonts.check('62px "JetBrains Mono"') ? '"JetBrains Mono", monospace' : 'monospace');
+    ctx.shadowColor = '#C42A8E'; ctx.shadowBlur = 34;
+    ctx.fillStyle = 'rgba(196,42,142,' + (a*.95) + ')';
+    ctx.fillText('SMARTASS.AI', w/2, h*.40);
+    ctx.shadowBlur = 10; ctx.fillStyle = 'rgba(255,225,248,' + (a*.7) + ')';
+    ctx.fillText('SMARTASS.AI', w/2, h*.40);
+    ctx.shadowColor = '#12A19A'; ctx.shadowBlur = 22;
+    ctx.font = '22px monospace';
+    ctx.fillStyle = 'rgba(86,198,188,' + (a*.9) + ')';
+    ctx.fillText('AI SOLUTIONS', w/2, h*.78);
+    ctx.shadowBlur = 0;
+    neon.tex.needsUpdate = true;
+  }
+
+  /* ==========================================================================
+     Interaction: hover, click, camera tween, panel
+     ========================================================================== */
+  const ray = new THREE.Raycaster();
+  const ptr = new THREE.Vector2();
+  const pickables = [...HOTSPOTS.map(h => h.group), ...TOYS];
+  let hovered = null, active = null;
+  const tip = $('tip');
+
+  function onMove(e){
+    ptr.x = (e.clientX/innerWidth)*2 - 1;
+    ptr.y = -(e.clientY/innerHeight)*2 + 1;
+    tip.style.left = e.clientX + 'px';
+    tip.style.top  = e.clientY + 'px';
+  }
+  renderer.domElement.addEventListener('pointermove', onMove);
+
+  function hitTest(){
+    ray.setFromCamera(ptr, cam);
+    const hits = ray.intersectObjects(pickables, true);
+    if (!hits.length) return null;
+    const o=hits[0].object;
+    return {
+      id:o.userData.hotspotId || null,
+      action:o.userData.toyAction || null,
+      label:o.userData.toyLabel || null
+    };
+  }
+
+  /* Distinguish a click from the end of an orbit drag. */
+  let downAt = null;
+  renderer.domElement.addEventListener('pointerdown', e => {
+    downAt = { x:e.clientX, y:e.clientY };
+    lastInteract = t;          /* orbiting counts as activity; the phone waits */
+  });
+  renderer.domElement.addEventListener('pointerup', e => {
+    if (!downAt) return;
+    const moved = Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y);
+    downAt = null;
+    if (moved > 6) return;
+    onMove(e);
+    const hit = hitTest();
+    if (hit?.id) open(hit.id);
+    else if (hit?.action) activateToy(hit.action);
+  });
+
+  /* Camera tween */
+  let tween = null;
+  const ease = t => t < .5 ? 4*t*t*t : 1 - Math.pow(-2*t + 2, 3)/2;
+  function flyTo(pos, tgt, ms=1000){
+    tween = { t:0, ms, fromP:cam.position.clone(), fromT:controls.target.clone(), toP:pos.clone(), toT:tgt.clone() };
+  }
+
+  /* The panel eats the right side of the viewport. Slide the camera sideways by
+     the same fraction so the object it flew to lands in the visible half. */
+  const UP = new THREE.Vector3(0,1,0);
+  function framed(pos, tgt){
+    const pw = $('panel').getBoundingClientRect().width;
+    const frac = pw / innerWidth;
+    if (frac > .85 || frac < .05) return { p:pos.clone(), t:tgt.clone() };  /* panel is full width on mobile */
+    const fwd = new THREE.Vector3().subVectors(tgt, pos).normalize();
+    const right = new THREE.Vector3().crossVectors(fwd, UP).normalize();
+    const dist = pos.distanceTo(tgt);
+    const shift = right.multiplyScalar(dist * frac * 0.62);
+    return { p:pos.clone().add(shift), t:tgt.clone().add(shift) };
+  }
+
+  const panel = $('panel');
+  let previousFocus = null;
+  function open(id){
+    const h = HOTSPOTS.find(x => x.id === id); if (!h) return;
+    active = id;
+    previousFocus = document.activeElement;
+    const r = h.rec;
+    $('pKicker').textContent = r.kicker;
+    $('pTitle').textContent  = r.title;
+    $('pBody').textContent   = r.body;
+    $('pMeta').innerHTML     = r.meta.map(m => '<span>' + m + '</span>').join('');
+    $('pDetail').innerHTML   = '<ul>' + r.detail.map(d => '<li>' + d + '</li>').join('') + '</ul>';
+    const cta = $('pCta');
+    cta.textContent = r.cta;
+    if (r.soon || !r.href){ cta.removeAttribute('href'); cta.style.opacity = .5; cta.style.pointerEvents = 'none'; }
+    else { cta.href = r.href; cta.style.opacity = 1; cta.style.pointerEvents = 'auto'; }
+    panel.classList.add('open');
+    panel.setAttribute('aria-hidden','false');
+    panel.removeAttribute('inert');
+    setTimeout(() => $('panelClose').focus(), 0);
+    const shot = framed(h.camPos, h.camTgt);
+    flyTo(shot.p, shot.t);
+    document.querySelectorAll('#indexList button').forEach(b =>
+      b.classList.toggle('active', b.dataset.id === id));
+  }
+  function close(){
+    active = null;
+    panel.classList.remove('open');
+    panel.setAttribute('aria-hidden','true');
+    panel.setAttribute('inert','');   /* offscreen via transform: also take it out of the tab order */
+    flyTo(HOME_POS, HOME_TGT, 1100);
+    document.querySelectorAll('#indexList button').forEach(b => b.classList.remove('active'));
+    previousFocus?.focus();
+  }
+  $('panelClose').addEventListener('click', close);
+  addEventListener('keydown', e => { if (e.key === 'Escape' && active) close(); });
+
+  /* Object index, also the keyboard route into the scene. */
+  $('indexList').innerHTML = HOTSPOTS.map(h =>
+    '<button type="button" data-id="' + h.id + '"><i></i>' + h.rec.label + '</button>').join('');
+  $('indexList').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (b) open(b.dataset.id);
+  });
+
+  /* Every toy also gets a real button: keyboard and touch users can reach them,
+     and it advertises that the room is interactive instead of hoping for a hover. */
+  const TOY_MENU = [
+    ['alien',  'Aux TV'],   ['radio', 'Lab mix'],  ['bigred', 'Red button'],
+    ['alarm',  'Alarm'],    ['tank',  'Specimen'], ['mug',    'Coffee'],
+    ['phone',  'Phone'],    ['sw0',   'Cove'],     ['sw1',    'Neon'], ['sw2', 'Lamps'],
+  ];
+  $('toyList').innerHTML = TOY_MENU.map(([a,l]) =>
+    '<button type="button" data-toy="' + a + '"><i></i>' + l + '</button>').join('');
+  $('toyList').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (b) activateToy(b.dataset.toy);
+  });
+
+  /* ---- resize ---- */
+  addEventListener('resize', () => {
+    cam.aspect = innerWidth/innerHeight; cam.updateProjectionMatrix();
+    renderer.setSize(innerWidth, innerHeight);
+    composer.setSize(innerWidth, innerHeight);
+  });
+
+  /* ==========================================================================
+     Performance watchdog. If the scene cannot hold up, shed load, then offer lite.
+     ========================================================================== */
+  let frames = 0, fpsClock = performance.now(), slowRuns = 0, perfDone = false;
+  $('perfGo').addEventListener('click', () => { $('perf').classList.remove('on'); setMode('lite', true); });
+  $('perfNo').addEventListener('click', () => { $('perf').classList.remove('on'); perfDone = true; });
+
+  /* A backgrounded or non-composited tab has its frame loop throttled to a crawl.
+     That is the browser saving power, not a slow GPU. Never judge those samples. */
+  let sampleDirty = false;
+  addEventListener('visibilitychange', () => { sampleDirty = true; });
+  addEventListener('blur',  () => { sampleDirty = true; });
+  addEventListener('focus', () => { sampleDirty = true; });
+
+  function watchdog(now){
+    frames++;
+    if (now - fpsClock < 2000) return;
+    const fps = frames * 1000 / (now - fpsClock);
+    frames = 0; fpsClock = now;
+    if (perfDone) return;
+    if (document.hidden || sampleDirty){ sampleDirty = false; slowRuns = 0; return; }
+
+    if (fps < 45 && bloomOn){                  /* step 1: drop the expensive pass */
+      composer.removePass(bloom); bloomOn = false;
+      return;
+    }
+    if (fps < 40 && dpr > 1){                  /* step 2: drop resolution */
+      dpr = 1; renderer.setPixelRatio(1);
+      return;
+    }
+    if (fps < 26){                             /* step 3: hand them the lite site */
+      if (++slowRuns >= 2){
+        $('perfMsg').textContent = 'This device is struggling with the 3D scene (' + Math.round(fps) + ' fps).';
+        $('perf').classList.add('on');
+        perfDone = true;
+      }
+    } else slowRuns = 0;
+  }
+
+  /* ==========================================================================
+     Main loop
+     ========================================================================== */
+  const clock = new THREE.Clock();
+  let t = 0, frame = 0, firstRenderedFrame = true;
+
+  function loop(now){
+    requestAnimationFrame(loop);
+    const dt = clock.getDelta();
+    if (mode !== 'full') return;
+    t += dt;
+    frame++;
+
+    /* camera tween takes priority over orbit input */
+    if (tween){
+      tween.t += 16.7/tween.ms;
+      const k = ease(Math.min(1, tween.t));
+      cam.position.lerpVectors(tween.fromP, tween.toP, k);
+      controls.target.lerpVectors(tween.fromT, tween.toT, k);
+      if (tween.t >= 1) tween = null;
+    }
+    controls.update();
+
+    /* hover */
+    if (frame % 3 === 0 && !tween){
+      const hit = hitTest();
+      const key = hit ? (hit.id || 'toy:'+hit.action) : null;
+      if (key !== hovered){
+        hovered = key;
+        renderer.domElement.style.cursor = key ? 'pointer' : 'grab';
+        const h = hit?.id ? HOTSPOTS.find(x => x.id === hit.id) : null;
+        if (h){ tip.textContent = h.rec.obj + ' · ' + h.rec.label; tip.classList.add('on'); }
+        else if (hit?.action){ tip.textContent = hit.label || 'Unlabelled control'; tip.classList.add('on'); }
+        else tip.classList.remove('on');
+      }
+    }
+    HOTSPOTS.forEach(h => {
+      const want = (h.id === hovered || h.id === active) ? .55 : 0;
+      h.ring.opacity += (want - h.ring.opacity) * .13;
+    });
+
+    /* canvas textures, staggered so no single frame pays for all of them */
+    if (frame % 2 === 0) paintCRT(t);
+    if (frame % 3 === 0) paintOsc(t);
+    if (frame % 6 === 0) paintNeon(t, swState[1] ? 1 : 0);
+    if (frame % 3 === 1) paintAlienFeed(t);
+    if (frame % 4 === 2) paintWall(t);
+    /* keep the live TV channel fresh even where requestVideoFrameCallback lags */
+    if (tvChannel >= 2 && vids[tvChannel] && !vids[tvChannel].dead) vids[tvChannel].tx.needsUpdate = true;
+
+    /* dust */
+    const dp = dustGeo.attributes.position.array;
+    for(let i=0; i<DUST; i++){
+      dp[i*3] += dVel[i*3]; dp[i*3+1] += dVel[i*3+1]; dp[i*3+2] += dVel[i*3+2];
+      if (dp[i*3+1] > 3.5){ dp[i*3+1] = .05; dp[i*3] = (Math.random()-.5)*10; }
+    }
+    dustGeo.attributes.position.needsUpdate = true;
+
+    /* reels and VU */
+    reels[0].rotation.z += .022;
+    reels[1].rotation.z -= .017;
+    const sig = Math.abs(Math.sin(t*2.1) + Math.sin(t*3.6)*.5) * .62;
+    vu.forEach((v,i) => {
+      const th = i/11;
+      const on = Math.max(0, sig - th*.42 + Math.sin(t*4 + i*.38)*.14) > th;
+      v.m.emissiveIntensity += ((on ? 2.4 : .05) - v.m.emissiveIntensity) * .24;
+    });
+
+    /* rack LEDs */
+    leds.forEach(l => {
+      l.m.emissiveIntensity = .28 + (Math.sin(t*l.rate + l.off) > .55 ? 1.9 : 0);
+    });
+
+    /* light life */
+    crtLight.intensity  = 3.0 + Math.sin(t*1.7)*.28;
+    neonLight.intensity = swState[1] ? 6.4 + Math.sin(t*11.3)*.55 + (Math.random() < .02 ? -3.4 : 0) : 0;
+    neonWash.intensity  = swState[1] ? 3.5 : 0;
+    deskLamp.intensity  = swState[2] ? 3.3 + Math.sin(t*7.6)*.10 : 0;
+    pendantLight.intensity = swState[2] ? 5.0 + Math.sin(t*.7)*.3 : 0;
+    coveLights.forEach(L => L.intensity += ((swState[0] ? 5.5 : 0) - L.intensity) * .1);
+    warmFill.intensity  = 10.4 + Math.sin(t*.9)*.7;
+    synthLight.intensity = 2.4 + Math.sin(t*2.4)*.35;
+    auxGlow.intensity = tvChannel ? 3.6 + Math.sin(t*10)*.8 : 1.8;
+    auxGlow.color.setHex(tvChannel===3 ? C.magenta3 : C.teal3);
+    if(alarmOn){
+      warmFill.color.setHex(0xD05945); warmFill.intensity=14+Math.sin(t*8)*6;
+      tealRim.color.setHex(0xF0A04B); tealRim.intensity=11+Math.sin(t*8+1)*5;
+    }else{
+      warmFill.color.setHex(C.warm); tealRim.color.setHex(C.teal);
+    }
+
+    /* ---- gadget life ---- */
+    /* switch levers ease toward their state */
+    swLevers.forEach((lv,i) => { lv.rotation.x += ((swState[i] ? -.55 : .55) - lv.rotation.x) * .25; });
+    /* safety cover swings; the button pops back up after a press */
+    coverAnim += ((coverOpen ? -2.0 : 0) - coverAnim) * .14;
+    cover.rotation.x = coverAnim;
+    if (redPressed > 0){ redPressed = Math.max(0, redPressed - dt*3); }
+    redBtn.position.y = .045 - redPressed*.02;
+    redBtnM.emissiveIntensity = .25 + redPressed*1.6 + (beaconOn>0 ? .5+Math.sin(t*12)*.5 : 0);
+    /* alarm beacon */
+    if (beaconOn > 0){
+      beaconOn -= dt;
+      beaconLight.intensity = 260;
+      beacon.rotation.y += dt*7;
+      beaconLight.target.position.set(Math.sin(beacon.rotation.y)*4, -2.2, Math.cos(beacon.rotation.y)*4);
+      beaconDomeM.emissiveIntensity = 1.6 + Math.sin(t*14)*.8;
+    } else {
+      beaconLight.intensity += (0 - beaconLight.intensity)*.2;
+      beaconDomeM.emissiveIntensity += (.05 - beaconDomeM.emissiveIntensity)*.2;
+    }
+    /* handset lifts while the caller talks */
+    handset.position.y = .13 + handsetUp*.16;
+    handset.rotation.z += ((handsetUp ? .5 : 0) - handset.rotation.z) * .15;
+    if (phoneRinging){
+      phone.position.y = .885 + Math.abs(Math.sin(t*26))*.006;
+      if (!phoneRinging.lastRing || t - phoneRinging.lastRing > 2.6){ ringBurst(); phoneRinging = { lastRing:t }; }
+    } else phone.position.y = .885;
+    /* the phone rings for visitors who have gone quiet */
+    if (!phoneAnswered && !phoneRinging && t - lastInteract > 35 && t > 20) phoneRinging = { lastRing:0 };
+    /* coffee steam */
+    if (steamTime > 0){
+      steamTime -= dt;
+      const sp = steamGeo.attributes.position.array;
+      for(let i=0;i<steamN;i++){
+        steamAge[i] += dt*(.5+i%3*.2);
+        if(steamAge[i] > 1) steamAge[i] = 0;
+        sp[i*3]   = Math.sin(steamAge[i]*9+i)*.02;
+        sp[i*3+1] = steamAge[i]*.24;
+        sp[i*3+2] = Math.cos(steamAge[i]*7+i)*.015;
+      }
+      steamGeo.attributes.position.needsUpdate = true;
+      steamPts.visible = true;
+      steamPts.material.opacity = Math.min(.4, steamTime*.3);
+    } else steamPts.visible = false;
+    /* ENGRAM-7 */
+    blob.position.y = .34 + Math.sin(t*1.3)*.035;
+    blob.rotation.y += dt*(.4 + blobExcited*3.5);
+    if (blobExcited > 0){
+      blobExcited = Math.max(0, blobExcited - dt);
+      const s = 1 + Math.sin(t*18)*.12*Math.min(1,blobExcited);
+      blob.scale.setScalar(s);
+      blobM.emissiveIntensity = .45 + Math.min(1,blobExcited)*1.2;
+      tankGlow.intensity = 1.5 + Math.min(1,blobExcited)*3.0;
+    } else { blob.scale.setScalar(1); blobM.emissiveIntensity = .45; tankGlow.intensity = 1.5; }
+    /* tank bubbles drift up (faster when the blob is excited) */
+    const bp2 = bubbleGeo.attributes.position.array;
+    for(let i=0;i<bubbleN;i++){
+      bp2[i*3+1] += dt*(.10 + (i%4)*.03 + blobExcited*.16);
+      if (bp2[i*3+1] > .68){ bp2[i*3+1] = .04; bp2[i*3] = (Math.random()-.5)*.8; }
+    }
+    bubbleGeo.attributes.position.needsUpdate = true;
+    /* flask liquids simmer */
+    flasks.forEach(f => { f.liq.emissiveIntensity = 1.1 + Math.sin(t*2.2+f.off)*.35; });
+    /* wall clock keeps actual time */
+    if (frame % 30 === 0){
+      const d = new Date();
+      hourHand.rotation.z = -((d.getHours()%12)/12 + d.getMinutes()/720) * Math.PI*2;
+      minHand.rotation.z  = -(d.getMinutes()/60 + d.getSeconds()/3600) * Math.PI*2;
+      secHand.rotation.z  = -(d.getSeconds()/60) * Math.PI*2;
+    }
+    /* radio LED breathes with the beat */
+    radioLedM.emissiveIntensity += ((radioOn ? 1.6+Math.sin(t*12.8)*.9 : 0) - radioLedM.emissiveIntensity)*.3;
+    /* confetti physics */
+    if (confLife > 0){
+      confLife -= dt;
+      const cp = confGeo.attributes.position.array;
+      for(let i=0;i<CONF_N;i++){
+        confVel[i*3+1] -= dt*3.4;
+        cp[i*3]   += confVel[i*3]*dt;
+        cp[i*3+1] += confVel[i*3+1]*dt;
+        cp[i*3+2] += confVel[i*3+2]*dt;
+        if (cp[i*3+1] < .02){ cp[i*3+1] = .02; confVel[i*3+1] *= -.35; confVel[i*3] *= .8; confVel[i*3+2] *= .8; }
+      }
+      confGeo.attributes.position.needsUpdate = true;
+      confMat.opacity = Math.min(1, confLife);
+    }
+
+    bloomOn ? composer.render() : renderer.render(scene, cam);
+    if(firstRenderedFrame){ firstRenderedFrame=false; $('loader').classList.add('gone'); }
+    watchdog(now);
+  }
+
+  /* first paint, then reveal */
+  paintCRT(0); paintOsc(0); paintNeon(0,1); paintAlienFeed(0); paintWall(0);
+  requestAnimationFrame(loop);
+
+  /* Dev-only capture hook (?debug=1): render one frame and return a downscaled
+     JPEG data URL, so the scene can be inspected without live compositing. */
+  if (new URLSearchParams(location.search).has('debug')){
+    window.__dbg = { renderer, scene, cam, controls, composer, activateToy, open, close, vids,
+      setPose:(px,py,pz,tx,ty,tz)=>{ tween=null; cam.position.set(px,py,pz); controls.target.set(tx,ty,tz); controls.update(); },
+      tick:(sec)=>{ const steps=Math.round(sec*60); for(let i=0;i<steps;i++){ t+=1/60; frame++; } },
+      paintAll:()=>{ paintCRT(t); paintOsc(t); paintNeon(t, swState[1]?1:0); paintAlienFeed(t); paintWall(t); } };
+    window.__snap = (w=880) => {
+      composer.render();
+      const src = renderer.domElement;
+      const c = document.createElement('canvas');
+      c.width = w; c.height = Math.round(w*src.height/src.width);
+      c.getContext('2d').drawImage(src,0,0,c.width,c.height);
+      return c.toDataURL('image/jpeg',.55);
+    };
+  }
+}
+</script>
+</body>
+</html>
