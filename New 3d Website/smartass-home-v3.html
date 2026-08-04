@@ -816,6 +816,7 @@ async function startScene(){
   }
   const box = (w,h,d) => new THREE.BoxGeometry(w,h,d);
   const cyl = (rt,rb,h,s=20) => new THREE.CylinderGeometry(rt,rb,h,s);
+  const HAS_RVFC = 'requestVideoFrameCallback' in HTMLVideoElement.prototype;
 
   /* Canvas-texture factory. Returns { tex, ctx, w, h }. */
   function canvasTex(w, h){
@@ -823,6 +824,12 @@ async function startScene(){
     const ctx = c.getContext('2d');
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
+    /* These are repainted continuously. CanvasTexture inherits generateMipmaps
+       = true + a mipmap minFilter, so every repaint would rebuild the whole mip
+       chain on the GPU. Screens are viewed near head-on, so the chain buys
+       nothing. (VideoTexture already defaults to exactly this.) */
+    tex.generateMipmaps = false;
+    tex.minFilter = THREE.LinearFilter;
     return { tex, ctx, w, h };
   }
 
@@ -2067,6 +2074,9 @@ async function startScene(){
 
     if (fps < 45 && bloomOn){                  /* step 1: drop the expensive pass */
       composer.removePass(bloom); bloomOn = false;
+      /* removePass only splices the array; the pass owns 11 half-float render
+         targets that would otherwise stay resident for the whole session. */
+      try{ bloom.dispose(); }catch(e){}
       return;
     }
     if (fps < 40 && dpr > 1){                  /* step 2: drop resolution */
@@ -2091,7 +2101,13 @@ async function startScene(){
   function loop(now){
     requestAnimationFrame(loop);
     const dt = clock.getDelta();
-    if (mode !== 'full') return;
+    if (mode !== 'full'){
+      /* The loop keeps ticking in lite mode but skips the sampler below. Leaving
+         the window open would divide a stale frame count by the whole duration
+         of the excursion, and the watchdog would shed quality on return. */
+      frames = 0; fpsClock = now;
+      return;
+    }
     t += dt;
     frame++;
 
@@ -2129,8 +2145,11 @@ async function startScene(){
     if (frame % 6 === 0) paintNeon(t, swState[1] ? 1 : 0);
     if (frame % 3 === 1) paintAlienFeed(t);
     if (frame % 4 === 2) paintWall(t);
-    /* keep the live TV channel fresh even where requestVideoFrameCallback lags */
-    if (tvChannel >= 2 && vids[tvChannel] && !vids[tvChannel].dead) vids[tvChannel].tx.needsUpdate = true;
+    /* VideoTexture drives its own needsUpdate off requestVideoFrameCallback,
+       once per decoded frame. Only force it where rVFC is missing, otherwise we
+       re-upload a 24fps clip at 60fps for nothing. */
+    if (!HAS_RVFC && tvChannel >= 2 && vids[tvChannel] && !vids[tvChannel].dead)
+      vids[tvChannel].tx.needsUpdate = true;
 
     /* dust */
     const dp = dustGeo.attributes.position.array;
@@ -2264,6 +2283,27 @@ async function startScene(){
     if(firstRenderedFrame){ firstRenderedFrame=false; $('loader').classList.add('gone'); }
     watchdog(now);
   }
+
+  /* ==========================================================================
+     SHADOW BUDGET. mesh() opts everything into castShadow, which had 282 of the
+     292 meshes re-rendered into the shadow map every frame — for a key light
+     that never moves. Two corrections, measured at 585 draw calls before:
+
+       1. Small props (LEDs, knobs, keys, patch jacks, VU segments, bubbles)
+          cannot produce a shadow anyone can see at this camera distance, so
+          they stop casting. Threshold is by bounding-sphere radius.
+       2. The key light and every remaining caster are static, so the shadow map
+          is rendered once instead of 60 times a second. Anything that later
+          moves a large caster must set renderer.shadowMap.needsUpdate = true.
+     ========================================================================== */
+  let culledCasters = 0;
+  scene.traverse(o => {
+    if (!o.isMesh || !o.castShadow) return;
+    o.geometry.computeBoundingSphere();
+    if ((o.geometry.boundingSphere?.radius ?? 1) < 0.18){ o.castShadow = false; culledCasters++; }
+  });
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;   /* one render of the static map */
 
   /* first paint, then reveal */
   paintCRT(0); paintOsc(0); paintNeon(0,1); paintAlienFeed(0); paintWall(0);
